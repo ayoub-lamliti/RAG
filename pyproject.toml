@@ -7,7 +7,9 @@ authors = [
     { name = "ayoub-lamliti", email = "ayoublamliti118@gmail.com" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "pydantic>=2.14.1",
+]
 
 [project.scripts]
 rag = "rag:main"
