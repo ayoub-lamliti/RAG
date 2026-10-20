@@ -1,5 +1,6 @@
 class CodeTokenizer:
     def __init__(self):
         ...
+
     def tokenize(text: str) -> list[str]:
         ...
