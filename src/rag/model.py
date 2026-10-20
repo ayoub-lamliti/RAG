@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field
 import uuid
+from enum import Enum
 
 
 class MinimalSource(BaseModel):
@@ -40,3 +41,16 @@ class StudentSearchResults(BaseModel):
 class StudentSearchResultsAndAnswer(BaseModel):
     search_results: list[MinimalAnswer]
     k: int
+
+
+class Chunk:
+    file_path: str
+    start: int
+    end: int
+    text: str
+    kind: str
+
+
+class FileKind(Enum):
+    PYTHON: 1
+    MARKDOWN: 2
