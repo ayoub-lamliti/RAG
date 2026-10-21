@@ -9,11 +9,29 @@ paths = Path("vllm-0.10.1").rglob("*.md")
 path = next(Path("vllm-0.10.1").rglob("*.md"))
 
 with open(path) as file:
-    corpus = MarkdownTextSplitter(chunk_size=50, chunk_overlap=10).split_text(file.read())
+    content = file.read()
+    corpus = MarkdownTextSplitter(
+        chunk_size=50, chunk_overlap=10).split_text(content)
 
-corpus_tokens = bm25s.tokenize(corpus)
+corpus_tokens = bm25s.tokenize(
+    texts=corpus,
+)
+query_tokens = bm25s.tokenize("information about vLLM")
 
-retriever = bm25s.BM25()
+ret_no_corpus = bm25s.BM25(corpus=corpus)
+ret_no_corpus.index(corpus_tokens)
+docs_ids, scores = ret_no_corpus.retrieve(query_tokens, k=3)
+ret_no_corpus.save("data")
+print(docs_ids, scores)
+
+print("#"*100,)
+pp(corpus)
 print(
-    retriever.index(corpus_tokens)
+    "-"*100,
+    content,
+    "-"*100,
+    corpus_tokens,
+    "-"*100,
+
+    sep="\n"
 )
