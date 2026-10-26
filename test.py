@@ -1,6 +1,6 @@
 from pathlib import Path
 from pprint import pp
-from langchain_text_splitters import MarkdownTextSplitter
+from langchain_text_splitters import MarkdownTextSplitter, PythonCodeTextSplitter
 import bm25s
 
 paths = Path("vllm-0.10.1").rglob("*.md")
