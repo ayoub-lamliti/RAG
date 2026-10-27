@@ -5,7 +5,6 @@ DEFAULT_SUFFIX_MAP: dict[str, FileKind] = {
     ".py": FileKind.PYTHON,
     ".md": FileKind.MARKDOWN,
     ".txt": FileKind.MARKDOWN,
-    ".rst": FileKind.MARKDOWN,
 }
 
 
