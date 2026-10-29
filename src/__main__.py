@@ -1,11 +1,13 @@
 from pprint import pprint as p
 from rag import BM25Index, Retriever, TextChunker, CodeTokenizer, CorpusScanner, FileKind
 from pathlib import Path
+import time
 
 if __name__ == "__main__":
     # Example usage of the RAG components
     # Initialize the components
-    chunker = TextChunker(1000)
+    bm25 = BM25Index()
+    chunker = TextChunker()
     tokenizer = CodeTokenizer()
     scanner = CorpusScanner(Path("data/raw/vllm-0.10.1"))
 
@@ -13,7 +15,8 @@ if __name__ == "__main__":
     corpus = scanner.scan()
     print("Scanned Corpus:")
     p(corpus)
-    
+    all_chunks = []
+    t0 = time.perf_counter()
     total_files = failed = total_chunks = max_len = 0
     for kind, paths in corpus.items():
         for path in paths:
@@ -26,7 +29,21 @@ if __name__ == "__main__":
                 print(f"FAILED {path}: {e}")
                 continue
             total_files += 1
+            all_chunks.extend(chunks)
             total_chunks += len(chunks)
             max_len = max([max_len, *(len(c.text) for c in chunks)])
-    print(f"Total files: {total_files}, Failed: {failed}, Total chunks: {total_chunks}, Max length: {max_len}")
+    t_chunk = time.perf_counter() - t0
+    print(f"files={total_files} failed={failed} chunks={len(all_chunks)} "
+        f"max_len={max((len(c.text) for c in all_chunks), default=0)} "
+        f"chunking={t_chunk:.1f}s")
     
+    t0 = time.perf_counter()
+    tokenized = [tokenizer.tokenize(c.text) for c in all_chunks]
+    t_tok = time.perf_counter() - t0
+    empty = sum(1 for t in tokenized if not t)
+    print(f"tokenizing={t_tok:.1f}s empty_token_lists={empty}")
+    
+    t0 = time.perf_counter()
+    bm25.build(tokenized)
+    t_bm25 = time.perf_counter() - t0
+    print(f"bm25 build={t_bm25:.1f}s total={t_chunk + t_tok + t_bm25:.1f}s")
