@@ -1,29 +1,32 @@
-from langchain_text_splitters import MarkdownTextSplitter, PythonCodeTextSplitter, CharacterTextSplitter
 from pprint import pprint as p
+from rag import BM25Index, Retriever, TextChunker, CodeTokenizer, CorpusScanner, FileKind
+from pathlib import Path
+
 if __name__ == "__main__":
-    list_splitter: list = []
-    with open("vllm-0.10.1/docs/cli/README.md") as file:
-        document = file.read()
-    # print(document)
-    print("#"*200)
-    # splitter = CharacterTextSplitter(
-    #     chunk_size=100,
-    #     chunk_overlap=10,
-    #     separator=""
-    #     )
-    # list_splitter: list = splitter.split_text(document)
-    # i = 0
-    # count = 2
-    # splitter = MarkdownHeaderTextSplitter([("#", "T"), ("##", "S")], return_each_line=True)
-    # list_splitter = splitter.split_text(document)
-    # for l in list_splitter:
-    #     print(f"{l.page_content=} \n {l.metadata=} \n {len(l.page_content)=}", "-"*100, sep="\n")
-    #     if (i:= i + 1) == count:
-    #         break
-    # i = 0
-    # splitter = MarkdownHeaderTextSplitter([("#", "T"), ("##", "S")])
-    # list_splitter = splitter.split_text(document)
-    # for l in list_splitter:
-    #     print(f"{l.page_content=} \n {l.metadata=} \n {len(l.page_content)=}", "-"*100, sep="\n")
-    #     if (i:= i + 1) == count:
-    #         break
+    # Example usage of the RAG components
+    # Initialize the components
+    chunker = TextChunker(1000)
+    tokenizer = CodeTokenizer()
+    scanner = CorpusScanner(Path("data/raw/vllm-0.10.1"))
+
+    # Scan the corpus and chunk the text
+    corpus = scanner.scan()
+    print("Scanned Corpus:")
+    p(corpus)
+    
+    total_files = failed = total_chunks = max_len = 0
+    for kind, paths in corpus.items():
+        for path in paths:
+            try:
+                with open(path, encoding="utf-8", newline="") as f:
+                    content = f.read()
+                chunks = chunker.chunk(kind, path.as_posix(), content)
+            except (OSError, UnicodeDecodeError, ValueError) as e:
+                failed += 1
+                print(f"FAILED {path}: {e}")
+                continue
+            total_files += 1
+            total_chunks += len(chunks)
+            max_len = max([max_len, *(len(c.text) for c in chunks)])
+    print(f"Total files: {total_files}, Failed: {failed}, Total chunks: {total_chunks}, Max length: {max_len}")
+    
