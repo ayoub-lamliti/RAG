@@ -1,7 +1,8 @@
-from pprint import pprint as p
-from rag import BM25Index, Retriever, TextChunker, CodeTokenizer, CorpusScanner, FileKind
+from pprint import pprint,  pp
+from rag import BM25Index, Retriever, TextChunker, CodeTokenizer, CorpusScanner, FileKind, Chunk
 from pathlib import Path
 import time
+import bm25s
 
 if __name__ == "__main__":
     # Example usage of the RAG components
@@ -14,8 +15,8 @@ if __name__ == "__main__":
     # Scan the corpus and chunk the text
     corpus = scanner.scan()
     print("Scanned Corpus:")
-    p(corpus)
-    all_chunks = []
+    # pp(corpus)
+    all_chunks: list[Chunk] = []
     t0 = time.perf_counter()
     total_files = failed = total_chunks = max_len = 0
     for kind, paths in corpus.items():
@@ -38,12 +39,25 @@ if __name__ == "__main__":
         f"chunking={t_chunk:.1f}s")
     
     t0 = time.perf_counter()
-    tokenized = [tokenizer.tokenize(c.text) for c in all_chunks]
+    # tokenized = [tokenizer.tokenize(c.text) for c in all_chunks]
+    tokenized = tokenizer.tokenize([ch.text for ch in all_chunks])
     t_tok = time.perf_counter() - t0
     empty = sum(1 for t in tokenized if not t)
     print(f"tokenizing={t_tok:.1f}s empty_token_lists={empty}")
     
     t0 = time.perf_counter()
     bm25.build(tokenized)
+    
+
+
     t_bm25 = time.perf_counter() - t0
     print(f"bm25 build={t_bm25:.1f}s total={t_chunk + t_tok + t_bm25:.1f}s")
+
+    query = "What activation formats does the fused batched MoE layer return in vLLM?"
+    document_ids, scores = bm25.search(tokenizer.tokenize(query), 5)
+
+    for doc_ids, score in zip(document_ids[0], scores[0]):
+        pp(all_chunks[doc_ids].file_path)
+        pp(all_chunks[doc_ids].text)
+        pp(f"{[all_chunks[doc_ids].start, all_chunks[doc_ids].end]=}")
+        print("-"*200)

@@ -30,7 +30,8 @@ class BM25Index:
         if k <= 0 or not query_tokens:
             return []
         k = min(k, self._num_docs)
-        results = self._retriever.retrieve([query_tokens], top_k=k)
+        print(query_tokens)
+        results = self._retriever.retrieve(query_tokens, k=k)
         return results
 
     def save(self, directory: Path) -> None:

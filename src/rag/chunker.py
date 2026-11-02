@@ -39,6 +39,7 @@ class TextChunker:
                 chunk_size=chunk_size,
                 chunk_overlap=overlap,
                 add_start_index=True,
+                strip_whitespace=False
             ),
         }
 

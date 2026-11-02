@@ -3,6 +3,6 @@ from .bm25 import BM25Index
 from .retriever import Retriever
 from .tokenizer import CodeTokenizer
 from .scanner import CorpusScanner
-from .model import FileKind
+from .model import FileKind, Chunk
 
-__all__ = ["TextChunker", "BM25Index", "Retriever", "CodeTokenizer", "CorpusScanner", "FileKind"]
+__all__ = ["TextChunker", "BM25Index", "Retriever", "CodeTokenizer", "CorpusScanner", "FileKind", "Chunk"]
