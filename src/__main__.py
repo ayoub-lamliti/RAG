@@ -2,6 +2,7 @@ from pprint import pprint,  pp
 from rag import BM25Index, Retriever, TextChunker, CodeTokenizer, CorpusScanner, FileKind, Chunk
 from pathlib import Path
 import time
+
 import bm25s
 
 if __name__ == "__main__":
@@ -40,7 +41,7 @@ if __name__ == "__main__":
     
     t0 = time.perf_counter()
     # tokenized = [tokenizer.tokenize(c.text) for c in all_chunks]
-    tokenized = tokenizer.tokenize([ch.text for ch in all_chunks])
+    tokenized = tokenizer.tokenize([c.text for c in all_chunks])
     t_tok = time.perf_counter() - t0
     empty = sum(1 for t in tokenized if not t)
     print(f"tokenizing={t_tok:.1f}s empty_token_lists={empty}")
@@ -53,11 +54,13 @@ if __name__ == "__main__":
     t_bm25 = time.perf_counter() - t0
     print(f"bm25 build={t_bm25:.1f}s total={t_chunk + t_tok + t_bm25:.1f}s")
 
-    query = "What activation formats does the fused batched MoE layer return in vLLM?"
-    document_ids, scores = bm25.search(tokenizer.tokenize(query), 5)
+    query = "What is the vLLM?"
+    result = bm25.search(tokenizer.tokenize(query), 10)
+    print(result)
+    print("-"*100)
+    bm25.save()
+    cls = bm25.load()
 
-    for doc_ids, score in zip(document_ids[0], scores[0]):
-        pp(all_chunks[doc_ids].file_path)
-        pp(all_chunks[doc_ids].text)
-        pp(f"{[all_chunks[doc_ids].start, all_chunks[doc_ids].end]=}")
-        print("-"*200)
+    result = cls.search(tokenizer.tokenize(query), 10)
+    print(result)
+    

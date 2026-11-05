@@ -2,6 +2,7 @@ from pathlib import Path
 import re
 import bm25s
 
+
 class CodeTokenizer:
     def __init__(self): ...
 
