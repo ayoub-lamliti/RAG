@@ -1,5 +1,6 @@
 from pathlib import Path
 from pprint import pp
+from anyio import sleep
 from langchain_text_splitters import MarkdownTextSplitter, PythonCodeTextSplitter
 import bm25s
 
@@ -40,11 +41,3 @@ import bm25s
 #     sep="\n"
 # )
 
-
-
-
-from pathlib import Path
-
-
-
-Path("dd/er/ddd").mkdir(parents=True, exist_ok=True)

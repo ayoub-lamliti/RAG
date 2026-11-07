@@ -1,7 +1,18 @@
-from pprint import pprint,  pp
-from rag import BM25Index, Retriever, TextChunker, CodeTokenizer, CorpusScanner, FileKind, Chunk
+from pprint import pprint, pp
+from rag import (
+    BM25Index,
+    Retriever,
+    TextChunker,
+    CodeTokenizer,
+    CorpusScanner,
+    FileKind,
+    Chunk,
+    Indexer,
+)
 from pathlib import Path
 import time
+from rag.constants import DEFAULT_INDEX_DIR
+
 
 import bm25s
 
@@ -12,6 +23,8 @@ if __name__ == "__main__":
     chunker = TextChunker()
     tokenizer = CodeTokenizer()
     scanner = CorpusScanner(Path("data/raw/vllm-0.10.1"))
+
+    indexer = Indexer(scanner, chunker, tokenizer, bm25, DEFAULT_INDEX_DIR)
 
     # Scan the corpus and chunk the text
     corpus = scanner.scan()
@@ -35,21 +48,21 @@ if __name__ == "__main__":
             total_chunks += len(chunks)
             max_len = max([max_len, *(len(c.text) for c in chunks)])
     t_chunk = time.perf_counter() - t0
-    print(f"files={total_files} failed={failed} chunks={len(all_chunks)} "
+    print(
+        f"files={total_files} failed={failed} chunks={len(all_chunks)} "
         f"max_len={max((len(c.text) for c in all_chunks), default=0)} "
-        f"chunking={t_chunk:.1f}s")
-    
+        f"chunking={t_chunk:.1f}s"
+    )
+
     t0 = time.perf_counter()
     # tokenized = [tokenizer.tokenize(c.text) for c in all_chunks]
     tokenized = tokenizer.tokenize([c.text for c in all_chunks])
     t_tok = time.perf_counter() - t0
     empty = sum(1 for t in tokenized if not t)
     print(f"tokenizing={t_tok:.1f}s empty_token_lists={empty}")
-    
+
     t0 = time.perf_counter()
     bm25.build(tokenized)
-    
-
 
     t_bm25 = time.perf_counter() - t0
     print(f"bm25 build={t_bm25:.1f}s total={t_chunk + t_tok + t_bm25:.1f}s")
@@ -57,10 +70,10 @@ if __name__ == "__main__":
     query = "What is the vLLM?"
     result = bm25.search(tokenizer.tokenize(query), 10)
     print(result)
-    print("-"*100)
-    bm25.save()
-    cls = bm25.load()
+    print("-" * 100)
+    bm25.save(DEFAULT_INDEX_DIR)
+    cls = bm25.load(DEFAULT_INDEX_DIR)
 
     result = cls.search(tokenizer.tokenize(query), 10)
     print(result)
-    
+    indexer.build()
