@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 from tqdm import tqdm
 
@@ -6,6 +7,7 @@ from rag.chunker import TextChunker
 from rag.model import Chunk
 from rag.tokenizer import CodeTokenizer
 from rag.scanner import CorpusScanner
+from rag.constants import BM25_DIRNAME, CHUNKS_FILENAME
 
 
 class Indexer:
@@ -42,7 +44,6 @@ class Indexer:
                         file_chunks = self._chunker.chunk(
                             kind, path.as_posix(), content
                         )
-                        raise ValueError("KO")
                     except (OSError, UnicodeDecodeError, ValueError) as e:
                         failed_files.append(f"{path}:{e}")
                         continue
@@ -51,7 +52,7 @@ class Indexer:
                     chunks.extend(c for c in file_chunks if c.text.strip())
         return chunks, failed_files
 
-    def build(self) -> int:
+    def build(self, incremental: bool = False) -> int:
         chunks, failures = self._chunk_corpus()
         if not chunks:
             reason = failures[0] if failures else "no readable text found"
@@ -70,4 +71,37 @@ class Indexer:
                 f"({len(chunks)}) are misaligned"
             )
         self._bm25.build(tokenized)
+        self._save(chunks)
         return len(chunks)
+
+    def _save(self, chunks: list[Chunk]) -> None:
+        tmp_dir = self._index_dir.with_name(self._index_dir.name + ".tmp")
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        tmp_dir.mkdir(parents=True)
+        self._bm25.save(tmp_dir / BM25_DIRNAME)
+        with open(
+            tmp_dir / CHUNKS_FILENAME, "w", encoding="utf-8", newline="\n"
+        ) as file:
+            for chunk in chunks:
+                file.write(chunk.model_dump_json() + "\n")
+        shutil.rmtree(self._index_dir, ignore_errors=True)
+        tmp_dir.rename(self._index_dir)
+
+    @staticmethod
+    def load_chunks(index_dir: Path) -> list[Chunk]:
+        path = index_dir / CHUNKS_FILENAME
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"No index in {index_dir}: run the index command first"
+            )
+        chunks: list[Chunk] = []
+        i = 0
+        with open(path, encoding="utf-8") as file:
+            for number, line in enumerate(file, start=1):
+                if not line.strip():
+                    continue
+                try:
+                    chunks.append(Chunk.model_validate_json(line))
+                except ValueError as exc:
+                    raise ValueError(f"{path}:{number}: invalid chunk: {exc}") from exc
+        return chunks

@@ -32,7 +32,9 @@ class BM25Index:
         if k <= 0 or not query_tokens.ids or not query_tokens.ids[0]:
             return []
         k = min(k, self._num_docs)
-        doc_ids, scores = self._retriever.retrieve(query_tokens, k=k, show_progress=False)
+        doc_ids, scores = self._retriever.retrieve(
+            query_tokens, k=k, show_progress=False
+        )
         result = [
             (int(doc_id), float(score))
             for doc_id, score in zip(doc_ids[0], scores[0])
@@ -59,3 +61,8 @@ class BM25Index:
         index._retriever = retriever
         index._num_docs = int(retriever.scores["num_docs"])
         return index
+
+    @property
+    def num_docs(self) -> int:
+        """Number of indexed documents."""
+        return self._num_docs
