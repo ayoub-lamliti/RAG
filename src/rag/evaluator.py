@@ -21,7 +21,7 @@ def overlap_ratio(first: MinimalSource, second: MinimalSource) -> float:
         - intersection
     )
 
-    return intersection / union if union > 0 else 0.0
+    return intersection / union
 
 
 class Evaluator:
