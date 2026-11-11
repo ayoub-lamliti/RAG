@@ -1,48 +1,19 @@
+from pydantic import BaseModel, ValidationError
 from pathlib import Path
+from rag.model import RagDataset
 from pprint import pp
-from anyio import sleep
-from langchain_text_splitters import MarkdownTextSplitter, PythonCodeTextSplitter
-import bm25s
-
-# paths = Path("vllm-0.10.1").rglob("*.md")
 
 
-# path = next(Path("vllm-0.10.1").rglob("*.md"))
-
-# with open(path) as file:
-#     content = file.read()
-#     splitter = MarkdownTextSplitter(
-#         chunk_size=50, chunk_overlap=10, add_start_index=True)
-#     corpus = splitter.split_text(content)
-
-
-# corpus_tokens = bm25s.tokenize(texts=corpus)
-# query_tokens = bm25s.tokenize("information about vLLM")
-
-# ret_no_corpus = bm25s.BM25(corpus=corpus)
-# print(corpus_tokens)
-# ret_no_corpus.index(corpus_tokens)
-# docs_ids, scores = ret_no_corpus.retrieve(query_tokens, k=3)
-# ret_no_corpus.save("data")
-# print(docs_ids, scores)
+def _load_model[T: BaseModel](model: type[T], path: Path) -> T:
+    try:
+        with open(path, encoding="UTF-8") as file:
+                result = file.read()
+        return model.model_validate_json(result)
+    except ValidationError as err:
+        raise ValueError(f"Validation error: {err.errors()[0]['msg']}")
 
 
+res = _load_model(RagDataset, Path(
+    "data/datasets_public/public/AnsweredQuestions/dataset_code_public.json"))
 
-
-# print("#"*100,)
-# pp(corpus)
-# print(
-#     "-"*100,
-#     content,
-#     "-"*100,
-#     corpus_tokens,
-#     "-"*100,
-
-#     sep="\n"
-# )
-
-def _check_int(name: str, value: int, minimum: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError(f"{name} must be an integer, got {value}")
-    
-_check_int("mm", "True", 4)
+print(res.rag_questions)
