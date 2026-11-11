@@ -23,7 +23,6 @@ def overlap_ratio(first: MinimalSource, second: MinimalSource) -> float:
 
     return intersection / union
 
-
 class Evaluator:
     def __init__(self, iou_threshold: float = 0.05):
         self._iou: float = iou_threshold
