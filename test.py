@@ -41,3 +41,8 @@ import bm25s
 #     sep="\n"
 # )
 
+def _check_int(name: str, value: int, minimum: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer, got {value}")
+    
+_check_int("mm", "True", 4)
