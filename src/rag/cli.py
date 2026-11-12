@@ -15,6 +15,8 @@ from .constants import (
     DEFAULT_CORPUS_DIR,
     DEFAULT_INDEX_DIR,
     DEFAULT_SEARCH_DIR,
+    GREEN,
+    RESET,
 )
 from functools import wraps
 from .evaluator import Evaluator
@@ -143,8 +145,9 @@ class Cli:
         else:
             print("Total number of questions with student sources: ", len(found))
         print("\nEvaluation Results:\n")
+        print(f"Questions evaluated: {len(truth.rag_questions)}")
         for k, score in scores.items():
-            print(f"Recall@{k}: {score:.3f} ({score:.1%})")
+            print(f"{GREEN} => Recall@{k}:{RESET} {score:.3f} ({score:.1%})")
 
 
 def main() -> None:
