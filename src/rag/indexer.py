@@ -52,7 +52,7 @@ class Indexer:
                     chunks.extend(c for c in file_chunks if c.text.strip())
         return chunks, failed_files
 
-    def build(self, incremental: bool = False) -> int:
+    def build(self) -> int:
         chunks, failures = self._chunk_corpus()
         if not chunks:
             reason = failures[0] if failures else "no readable text found"
