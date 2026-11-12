@@ -1,5 +1,6 @@
 import sys
-from typing import Any, Callable, TypeVar
+from collections.abc import Callable
+from typing import Any
 from pydantic import BaseModel, ValidationError
 from pathlib import Path
 from .scanner import CorpusScanner
@@ -21,7 +22,7 @@ def _check_int(name: str, value: Any, minimum: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{name} must be an integer, got {value!r}")
 
-    if value > minimum:
+    if value < minimum:
         raise ValueError(f"{name} must be >= {minimum}, got {value}")
     return value
 
@@ -52,8 +53,6 @@ def _clean_errors(command: Callable[..., None]) -> Callable[..., None]:
 
 
 class Cli:
-    def __init__(self):
-        pass
 
     @_clean_errors
     def index(
@@ -62,7 +61,7 @@ class Cli:
         corpus_dir: str = DEFAULT_CORPUS_DIR,
         index_dir: str = str(DEFAULT_INDEX_DIR),
     ) -> None:
-        size = _check_int("max_chunk_size", max_chunk_size, 2000)
+        size = _check_int("max_chunk_size", max_chunk_size, 1)
         indexer = Indexer(
             CorpusScanner(Path(corpus_dir)),
             TextChunker(size),
@@ -83,7 +82,7 @@ class Cli:
         retriever = Retriever(Path(index_dir), CodeTokenizer())
         sources = retriever.search(str(query), k)
         if not sources:
-            print("No results", file=sys.stderr)
+            print("No results.", file=sys.stderr)
         for source in sources:
             print(
                 f"{source.file_path} [{source.first_character_index}:{source.last_character_index}]"
