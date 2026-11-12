@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from rag.cli import RagCLI
+from rag.cli import Cli
 from rag.model import StudentSearchResults
 
 ROOT = Path("data/raw/vllm-0.10.1")
@@ -54,21 +54,21 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         encoding="utf-8",
         newline="",
     )
-    RagCLI().index(max_chunk_size=200)
+    Cli().index(max_chunk_size=200)
     return tmp_path
 
 
 def test_index_reports_the_chunk_count(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    RagCLI().index(max_chunk_size=200)
+    Cli().index(max_chunk_size=200)
     assert "Ingestion complete! Indexed" in capsys.readouterr().out
 
 
 def test_search_prints_path_and_range(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    RagCLI().search("zebracorn", k=3)
+    Cli().search("zebracorn", k=3)
     first_line = capsys.readouterr().out.splitlines()[0]
     assert first_line.startswith(PREFIX + "a.py [")
     assert first_line.endswith("]")
@@ -80,7 +80,7 @@ def test_search_prints_path_and_range(
 def test_degenerate_search_prints_nothing(
     project: Path, capsys: pytest.CaptureFixture[str], query: object, k: int
 ) -> None:
-    RagCLI().search(query, k=k)  # type: ignore[arg-type]
+    Cli().search(query, k=k)  # type: ignore[arg-type]
     assert capsys.readouterr().out == ""
 
 
@@ -90,14 +90,14 @@ def test_dataset_search_then_evaluate(
     unanswered = write_dataset(Path("data/datasets_public/public/UnansweredQuestions"), False)
     answered = write_dataset(Path("data/datasets_public/public/AnsweredQuestions"), True)
     save_dir = Path("data/output/search_results/Unanswered")
-    RagCLI().search_dataset(str(unanswered), k=5, save_directory=str(save_dir))
+    Cli().search_dataset(str(unanswered), k=5, save_directory=str(save_dir))
     saved = save_dir / DATASET
     results = StudentSearchResults.model_validate_json(
         saved.read_text(encoding="utf-8")
     )
     assert results.k == 5 and len(results.search_results) == 2
     capsys.readouterr()
-    RagCLI().evaluate(str(saved), str(answered))
+    Cli().evaluate(str(saved), str(answered))
     out = capsys.readouterr().out
     assert "Questions evaluated: 2" in out
     assert "Recall@5: 1.000" in out
@@ -105,7 +105,7 @@ def test_dataset_search_then_evaluate(
 
 def test_k_is_limited_in_the_saved_file(project: Path) -> None:
     unanswered = write_dataset(Path("data/datasets_public/public/UnansweredQuestions"), False)
-    RagCLI().search_dataset(str(unanswered), k=1, save_directory="out")
+    Cli().search_dataset(str(unanswered), k=1, save_directory="out")
     results = StudentSearchResults.model_validate_json(
         Path("out", DATASET).read_text(encoding="utf-8")
     )
@@ -114,7 +114,7 @@ def test_k_is_limited_in_the_saved_file(project: Path) -> None:
 
 def test_errors_are_clean(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
     Path("bad.json").write_text("{not json", encoding="utf-8")
-    cli = RagCLI()
+    cli = Cli()
     calls = [
         lambda: cli.search("zebracorn", k=-1),
         lambda: cli.search("zebracorn", k="abc"),  # type: ignore[arg-type]

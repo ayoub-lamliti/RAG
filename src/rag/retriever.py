@@ -5,7 +5,7 @@ from pathlib import Path
 from .bm25 import BM25Index
 from .constants import BM25_DIRNAME
 from .indexer import Indexer
-from .model import Chunk, MinimalSource
+from .model import Chunk, MinimalSource, MinimalSearchResults, RagDataset
 from .tokenizer import CodeTokenizer
 
 
