@@ -53,7 +53,6 @@ def _clean_errors(command: Callable[..., None]) -> Callable[..., None]:
 
 
 class Cli:
-
     @_clean_errors
     def index(
         self,
