@@ -22,3 +22,38 @@ from pprint import pp
 # )
 
 # print(res.rag_questions[0].question_id)
+
+
+def chunking(content: str, seps: list[str] = ["\n\n", "\n", " ", ""], max_chunk: int = 200,) -> list[str]:
+    if not seps:
+        return []
+    chunks: list[str] = []
+    last_index = 0
+    total = 0
+    while True:
+        chunk: str = ""
+        for sep in seps:
+            while True:
+                stop_index = content.find(sep, last_index + 1)
+                if stop_index != -1:
+                    length = len(chunk) + (stop_index - last_index)
+                    if length > max_chunk:
+                        break
+                    elif length <= max_chunk:
+                        chunk += content[last_index:stop_index] + sep
+                        last_index = stop_index + len(sep)
+                else:
+                    break
+        if chunk:
+            chunks.append(chunk)
+            total += len(chunk)
+        if total == len(content):
+            break
+
+    return chunks
+
+
+file = Path("pyproject.toml")
+content = file.read_text(encoding="utf-8")
+for l in chunking(content, ["\n"], 50):
+    print(l, "#"*100, sep="\n")
