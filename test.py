@@ -1,5 +1,25 @@
 from pathlib import Path
 from pprint import pp
+from typing import Any, Callable
+from functools import wraps
+import sys
+from pydantic import BaseModel
+
+
+class data(BaseModel):
+    start: int
+    end: int
+    content: str
+
+def _error_handler(func: Callable[..., Any]) -> Any:
+    @wraps(func)
+    def warpper(*args, **kargs):
+        try:
+            return func(*args, **kargs)
+        except Exception as e:
+            print("Error: ", e, file=sys.stderr)
+            sys.exit(1)
+    return warpper
 
 
 def split_text(content: str, seps: list[str], chunk_size: int) -> list[str]:
@@ -24,29 +44,36 @@ def split_text(content: str, seps: list[str], chunk_size: int) -> list[str]:
     return _pieces
 
 
+@_error_handler
 def chunking(
     content: str, seps: list[str] = ["\n\n", "\n", " ", ""], chunk_size: int = 200, overlap: int = 20
-) -> list[str]:
+) -> list[data]:
     if overlap >= chunk_size:
         raise ValueError("overlap must be less than chunk_size")
     pieces = split_text(content, seps, chunk_size)
-    chunks: list[str] = []
+    chunks: list[data] = []
     window: list[str] = []
     curr_len = 0
+    start_index = 0
     for piece in pieces:
         if curr_len + len(piece) <= chunk_size:
             window.append(piece)
             curr_len += len(piece)
         else:
             if window:
-                chunks.append("".join(window))
+                text = "".join(window)
+                end = start_index + len(text)
+                chunks.append(data(start=start_index, end=end, content=text))
+                start_index = end
             while window and (curr_len > overlap or len(piece) + curr_len > overlap):
-                p = window.pop(0)
-                curr_len -= len(p)
+                r = window.pop(0)
+                curr_len -= len(r)
             window.append(piece)
             curr_len += len(piece)
     if window:
-        chunks.append("".join(window))
+        text = "".join(window)
+        end = start_index + len(text)
+        chunks.append(data(start=start_index, end=end, content=text))
     return chunks
 
 
@@ -56,9 +83,7 @@ content = file.read_text(encoding="utf-8")
 seps_python = ["\nclass", "\ndef", "\n\tdef", "\n\n", "\n", " ", ""]
 seps_text = ["\n\n", "\n", " ", ""]
 
-type_text = chunking(content, overlap=0, seps=seps_python)
-length = 0
-for l in type_text:
-    print(l, end="")
-# print
-# print(sum(len(l) for l in type_text), len(content))
+type_text: list[data] = chunking(content, overlap=0, seps=seps_python, chunk_size=20)
+print(len(type_text))
+print(type_text[46].content == content[type_text[46].start:type_text[46].end], type_text[46])
+print(type_text[46].content, content[type_text[46].start:type_text[46].end], sep="\n")
