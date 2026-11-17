@@ -64,10 +64,10 @@ def chunking(
                 text = "".join(window)
                 end = start_index + len(text)
                 chunks.append(data(start=start_index, end=end, content=text))
-                start_index = end
             while window and (curr_len > overlap or len(piece) + curr_len > overlap):
                 r = window.pop(0)
                 curr_len -= len(r)
+                start_index += len(r)
             window.append(piece)
             curr_len += len(piece)
     if window:
@@ -83,7 +83,8 @@ content = file.read_text(encoding="utf-8")
 seps_python = ["\nclass", "\ndef", "\n\tdef", "\n\n", "\n", " ", ""]
 seps_text = ["\n\n", "\n", " ", ""]
 
+
 type_text: list[data] = chunking(content, overlap=0, seps=seps_python, chunk_size=20)
+print("OK", sum(1 for t in type_text if t.content == content[t.start:t.end]))
+print("KO", sum(1 for t in type_text if not t.content == content[t.start:t.end]))
 print(len(type_text))
-print(type_text[46].content == content[type_text[46].start:type_text[46].end], type_text[46])
-print(type_text[46].content, content[type_text[46].start:type_text[46].end], sep="\n")
