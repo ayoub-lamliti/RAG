@@ -24,7 +24,10 @@ class TextChunker:
                 f"got {chunk_size}"
             )
         self._chunk_size = chunk_size
-        self._splitters: dict[FileKind, Callable] = {
+        self._splitters: dict[
+            FileKind,
+            Callable[[str, str, int], list[Chunk]]
+        ] = {
             FileKind.MARKDOWN: self.markdownTextSplitter,
             FileKind.PYTHON: self.pythonCodeTextSplitter,
         }
