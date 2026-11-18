@@ -11,9 +11,10 @@ class data(BaseModel):
     end: int
     content: str
 
+
 def _error_handler(func: Callable[..., Any]) -> Any:
     @wraps(func)
-    def warpper(*args, **kargs):
+    def warpper(*args: Any, **kargs: Any) -> Any:
         try:
             return func(*args, **kargs)
         except Exception as e:
@@ -22,6 +23,7 @@ def _error_handler(func: Callable[..., Any]) -> Any:
     return warpper
 
 
+@_error_handler
 def split_text(content: str, seps: list[str], chunk_size: int) -> list[str]:
     if not content:
         return []
@@ -29,7 +31,7 @@ def split_text(content: str, seps: list[str], chunk_size: int) -> list[str]:
         return [content]
     if not seps or seps[0] == "":
         return ([content[:chunk_size]] +
-                split_text(content[:chunk_size], seps, chunk_size))
+                split_text(content[chunk_size:], seps, chunk_size))
 
     _pieces: list[str] = []
     pieces = content.split(seps[0])
@@ -62,9 +64,9 @@ def chunking(
         else:
             if window:
                 text = "".join(window)
-                end = start_index + len(text)
+                end = start_index + curr_len
                 chunks.append(data(start=start_index, end=end, content=text))
-            while window and (curr_len > overlap or len(piece) + curr_len > overlap):
+            while window and (curr_len > overlap or len(piece) + curr_len > chunk_size):
                 r = window.pop(0)
                 curr_len -= len(r)
                 start_index += len(r)
@@ -72,7 +74,7 @@ def chunking(
             curr_len += len(piece)
     if window:
         text = "".join(window)
-        end = start_index + len(text)
+        end = start_index + curr_len
         chunks.append(data(start=start_index, end=end, content=text))
     return chunks
 
@@ -84,7 +86,9 @@ seps_python = ["\nclass", "\ndef", "\n\tdef", "\n\n", "\n", " ", ""]
 seps_text = ["\n\n", "\n", " ", ""]
 
 
-type_text: list[data] = chunking(content, overlap=0, seps=seps_python, chunk_size=20)
+type_text: list[data] = chunking(
+    content, overlap=60, seps=seps_python, chunk_size=60)
 print("OK", sum(1 for t in type_text if t.content == content[t.start:t.end]))
-print("KO", sum(1 for t in type_text if not t.content == content[t.start:t.end]))
+print("KO", sum(1 for t in type_text if not t.content ==
+      content[t.start:t.end]))
 print(len(type_text))
