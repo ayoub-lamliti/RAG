@@ -31,7 +31,10 @@ class TextChunker:
 
     @_error_handler
     def chunk(
-        self, kind: FileKind, file_path: str, content: str
+        self,
+        kind: FileKind,
+        file_path: str,
+        content: str,
     ) -> list[Chunk]:
         """Split one file into chunks.
 
@@ -55,10 +58,9 @@ class TextChunker:
 
         result: list[Chunk] = splitter(content, file_path, self._chunk_size)
         for doc in result:
-            if doc.start < 0 or content[doc.start:doc.end] != doc.text:
+            if doc.start < 0 or content[doc.start: doc.end] != doc.text:
                 raise ValueError(
-                    f"Offset mismatch in {file_path} at index {doc.start}"
-                )
+                    f"Offset mismatch in {file_path} at index {doc.start}")
             if len(doc.text) > self._chunk_size:
                 raise ValueError(
                     f"Oversized chunk in {file_path}: {len(doc.text)} chars"
@@ -66,14 +68,20 @@ class TextChunker:
         return result
 
     @_error_handler
-    def split_text(self, content: str, seps: list[str], chunk_size: int) -> list[str]:
+    def split_text(
+        self,
+        content: str,
+        seps: list[str],
+        chunk_size: int,
+    ) -> list[str]:
         if not content:
             return []
         if len(content) <= chunk_size:
             return [content]
         if not seps or seps[0] == "":
-            return ([content[:chunk_size]] +
-                    self.split_text(content[chunk_size:], seps, chunk_size))
+            return [content[:chunk_size]] + self.split_text(
+                content[chunk_size:], seps, chunk_size
+            )
 
         _pieces: list[str] = []
         pieces = content.split(seps[0])
@@ -114,9 +122,18 @@ class TextChunker:
                 if window:
                     text = "".join(window)
                     end = start_index + curr_len
-                    chunks.append(Chunk(start=start_index, end=end,
-                                        text=text, file_path=path, kind=kind))
-                while window and (curr_len > overlap or len(piece) + curr_len > chunk_size):
+                    chunks.append(
+                        Chunk(
+                            start=start_index,
+                            end=end,
+                            text=text,
+                            file_path=path,
+                            kind=kind,
+                        )
+                    )
+                while window and (
+                    curr_len > overlap or len(piece) + curr_len > chunk_size
+                ):
                     r = window.pop(0)
                     curr_len -= len(r)
                     start_index += len(r)
@@ -125,16 +142,34 @@ class TextChunker:
         if window:
             text = "".join(window)
             end = start_index + curr_len
-            chunks.append(Chunk(start=start_index, end=end,
-                                text=text, file_path=path, kind=kind))
+            chunks.append(
+                Chunk(start=start_index, end=end,
+                      text=text, file_path=path, kind=kind)
+            )
         return chunks
 
     @_error_handler
-    def markdownTextSplitter(self, content: str, path: str, chunk_size: int = 2000) -> list[Chunk]:
+    def markdownTextSplitter(
+        self, content: str, path: str, chunk_size: int = 2000
+    ) -> list[Chunk]:
         sepirators = ["\n\n", "\n", " ", ""]
-        return self.chunking(content,  path, FileKind.MARKDOWN, sepirators, chunk_size)
+        return self.chunking(
+            content,
+            path,
+            FileKind.MARKDOWN,
+            sepirators,
+            chunk_size,
+        )
 
     @_error_handler
-    def pythonCodeTextSplitter(self, content: str, path: str, chunk_size: int = 2000) -> list[Chunk]:
+    def pythonCodeTextSplitter(
+        self, content: str, path: str, chunk_size: int = 2000
+    ) -> list[Chunk]:
         sepirators = ["\nclass", "\ndef", "\n\tdef", "\n\n", "\n", " ", ""]
-        return self.chunking(content,  path, FileKind.PYTHON, sepirators, chunk_size)
+        return self.chunking(
+            content,
+            path,
+            FileKind.PYTHON,
+            sepirators,
+            chunk_size,
+        )
