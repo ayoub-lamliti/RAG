@@ -1,26 +1,20 @@
 from pathlib import Path
 from pprint import pp
-from typing import Any, Callable
+from typing import Callable
 from functools import wraps
 import sys
-from pydantic import BaseModel
+from rag.model import Chunk, FileKind
 
 
-class data(BaseModel):
-    start: int
-    end: int
-    content: str
-
-
-def _error_handler(func: Callable[..., Any]) -> Any:
+def _error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
     @wraps(func)
-    def warpper(*args: Any, **kargs: Any) -> Any:
+    def wrapper(*args: P.args, **kargs: P.kwargs) -> R:
         try:
             return func(*args, **kargs)
         except Exception as e:
             print("Error: ", e, file=sys.stderr)
             sys.exit(1)
-    return warpper
+    return wrapper
 
 
 @_error_handler
@@ -35,7 +29,11 @@ def split_text(content: str, seps: list[str], chunk_size: int) -> list[str]:
 
     _pieces: list[str] = []
     pieces = content.split(seps[0])
-    pieces = [piece + seps[0] for piece in pieces[:-1]] + [pieces[-1]]
+    if seps[0] in ["\nclass", "\ndef", "\n\tdef"]:
+        pieces = [pieces[0]] + [seps[0] + piece for piece in pieces[1:]]
+    else:
+        pieces = [piece + seps[0] for piece in pieces[:-1]] + [pieces[-1]]
+
     for piece in pieces:
         if not piece:
             continue
@@ -48,12 +46,15 @@ def split_text(content: str, seps: list[str], chunk_size: int) -> list[str]:
 
 @_error_handler
 def chunking(
-    content: str, seps: list[str] = ["\n\n", "\n", " ", ""], chunk_size: int = 200, overlap: int = 20
-) -> list[data]:
-    if overlap >= chunk_size:
-        raise ValueError("overlap must be less than chunk_size")
+    content: str,
+    path: str,
+    kind: FileKind,
+    seps: list[str],
+    chunk_size: int,
+) -> list[Chunk]:
+    overlap = chunk_size // 20
     pieces = split_text(content, seps, chunk_size)
-    chunks: list[data] = []
+    chunks: list[Chunk] = []
     window: list[str] = []
     curr_len = 0
     start_index = 0
@@ -65,7 +66,8 @@ def chunking(
             if window:
                 text = "".join(window)
                 end = start_index + curr_len
-                chunks.append(data(start=start_index, end=end, content=text))
+                chunks.append(Chunk(start=start_index, end=end,
+                                    text=text, file_path=path, kind=kind))
             while window and (curr_len > overlap or len(piece) + curr_len > chunk_size):
                 r = window.pop(0)
                 curr_len -= len(r)
@@ -75,20 +77,40 @@ def chunking(
     if window:
         text = "".join(window)
         end = start_index + curr_len
-        chunks.append(data(start=start_index, end=end, content=text))
+        chunks.append(Chunk(start=start_index, end=end,
+                            text=text, file_path=path, kind=kind))
     return chunks
 
 
-file = Path("./src/rag/bm25.py")
-content = file.read_text(encoding="utf-8")
+@_error_handler
+def markdownTextSplitter(content: str, path: str, chunk_size: int = 2000) -> list[Chunk]:
+    sepirators = ["\n\n", "\n", " ", ""]
+    return chunking(content,  path, FileKind.MARKDOWN, sepirators, chunk_size)
 
-seps_python = ["\nclass", "\ndef", "\n\tdef", "\n\n", "\n", " ", ""]
-seps_text = ["\n\n", "\n", " ", ""]
+
+@_error_handler
+def pythonCodeTextSplitter(content: str, path: str, chunk_size: int = 2000) -> list[Chunk]:
+    sepirators = ["\nclass", "\ndef", "\n\tdef", "\n\n", "\n", " ", ""]
+    return chunking(content,  path, FileKind.PYTHON, sepirators, chunk_size)
 
 
-type_text: list[data] = chunking(
-    content, overlap=60, seps=seps_python, chunk_size=60)
-print("OK", sum(1 for t in type_text if t.content == content[t.start:t.end]))
-print("KO", sum(1 for t in type_text if not t.content ==
-      content[t.start:t.end]))
-print(len(type_text))
+# file = Path("data/raw/vllm-0.10.1/CMakeLists.txt")
+# content = file.read_text(encoding="utf-8")
+
+
+# result: list[Chunk] = markdownTextSplitter(content, file.as_posix())
+
+# print("OK", sum(1 for t in result if t.text == content[t.start:t.end]))
+# print("KO", sum(1 for t in result if not t.text ==
+#       content[t.start:t.end]))
+# print(len(result))
+
+# print("#"*100)
+# file = Path("data/raw/vllm-0.10.1/setup.py")
+# content = file.read_text(encoding="utf-8")
+# result: list[Chunk] = pythonCodeTextSplitter(content, file.as_posix())
+
+# print("OK", sum(1 for t in result if t.text == content[t.start:t.end]))
+# print("KO", sum(1 for t in result if not t.text ==
+#       content[t.start:t.end]))
+# print(len(result))
