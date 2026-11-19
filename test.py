@@ -4,9 +4,17 @@ from typing import Callable
 from functools import wraps
 import sys
 from rag.model import Chunk, FileKind
+from rag.constants import CHUNKS_FILENAME, CORPUS_PREFIX, DEFAULT_INDEX_DIR
+import shutil
+
+SUFFIX_DEFAULT = {
+    ".py": FileKind.PYTHON,
+    ".md": FileKind.MARKDOWN,
+    ".txt": FileKind.MARKDOWN
+}
 
 
-def _error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
+def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
     @wraps(func)
     def wrapper(*args: P.args, **kargs: P.kwargs) -> R:
         try:
@@ -17,57 +25,72 @@ def _error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
     return wrapper
 
 
-@_error_handler
-def split_text(content: str, seps: list[str], chunk_size: int) -> list[str]:
-    if not content:
-        return []
-    if len(content) <= chunk_size:
+@error_handler
+def read_file(path: Path):
+    return path.read_text(encoding="utf-8", newline="")
+
+
+@error_handler
+def scanner(root: str):
+    root: Path = Path(root)
+    if not root.is_dir():
+        ValueError(f"Corpus root not found: {root}")
+    found: dict[FileKind, list[Path]] = {kind: [] for kind in FileKind}
+    for file in root.rglob("*"):
+        if not file.is_file():
+            continue
+        suffix = SUFFIX_DEFAULT.get(file.suffix.lower())
+        if suffix is not None:
+            found[suffix].append(file)
+    return found
+
+
+@error_handler
+def text_splatter(content: str, seps: list[str], chunk_size: int) -> list[str]:
+    if len(content) < chunk_size:
         return [content]
     if not seps or seps[0] == "":
-        return ([content[:chunk_size]] +
-                split_text(content[chunk_size:], seps, chunk_size))
+        return [
+            content[:chunk_size] +
+            text_splatter(content[:chunk_size], seps, chunk_size)
+        ]
 
-    _pieces: list[str] = []
     pieces = content.split(seps[0])
-    if seps[0] in ["\nclass", "\ndef", "\n\tdef"]:
+    if seps[0] in ["\nclass", "\ndef", "\n\ndef"]:
         pieces = [pieces[0]] + [seps[0] + piece for piece in pieces[1:]]
     else:
         pieces = [piece + seps[0] for piece in pieces[:-1]] + [pieces[-1]]
-
+    _pieces: list[str] = []
     for piece in pieces:
         if not piece:
             continue
         if len(piece) <= chunk_size:
             _pieces.append(piece)
         else:
-            _pieces.extend(split_text(piece, seps[1:], chunk_size))
+            _pieces.extend(text_splatter(piece, seps[1:], chunk_size))
     return _pieces
 
 
-@_error_handler
-def chunking(
-    content: str,
-    path: str,
-    kind: FileKind,
-    seps: list[str],
-    chunk_size: int,
-) -> list[Chunk]:
-    overlap = chunk_size // 20
-    pieces = split_text(content, seps, chunk_size)
-    chunks: list[Chunk] = []
+@error_handler
+def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: FileKind):
+    pieces = text_splatter(content, seps, chunk_size)
     window: list[str] = []
-    curr_len = 0
-    start_index = 0
+    chunks: list[Chunk] = []
+
+    start_index: int = 0
+    curr_len: int = 0
+    overlap: int = chunk_size // 20
     for piece in pieces:
-        if curr_len + len(piece) <= chunk_size:
+        if not piece:
+            continue
+        if len(piece) + curr_len <= chunk_size:
             window.append(piece)
             curr_len += len(piece)
         else:
-            if window:
-                text = "".join(window)
-                end = start_index + curr_len
-                chunks.append(Chunk(start=start_index, end=end,
-                                    text=text, file_path=path, kind=kind))
+            text = "".join(window)
+            end = start_index + curr_len
+            chunks.append(Chunk(text=text, file_path=path,
+                          start=start_index, end=end, kind=kind))
             while window and (curr_len > overlap or len(piece) + curr_len > chunk_size):
                 r = window.pop(0)
                 curr_len -= len(r)
@@ -77,40 +100,25 @@ def chunking(
     if window:
         text = "".join(window)
         end = start_index + curr_len
-        chunks.append(Chunk(start=start_index, end=end,
-                            text=text, file_path=path, kind=kind))
+        chunks.append(Chunk(text=text, file_path=path,
+                            start=start_index, end=end, kind=kind))
     return chunks
 
 
-@_error_handler
-def markdownTextSplitter(content: str, path: str, chunk_size: int = 2000) -> list[Chunk]:
-    sepirators = ["\n\n", "\n", " ", ""]
-    return chunking(content,  path, FileKind.MARKDOWN, sepirators, chunk_size)
+def load_model()
 
 
-@_error_handler
-def pythonCodeTextSplitter(content: str, path: str, chunk_size: int = 2000) -> list[Chunk]:
-    sepirators = ["\nclass", "\ndef", "\n\tdef", "\n\n", "\n", " ", ""]
-    return chunking(content,  path, FileKind.PYTHON, sepirators, chunk_size)
+def build():
+    founds: dict[FileKind, list[Path]] = scanner(CORPUS_PREFIX)
+    chunks: list[Chunk] = []
+    for kind, paths in founds.items():
+        for path in paths:
+            chunks.extend(chunking(
+                read_file(path), path.as_posix(), ["\n\n", "\n", " ", ""], 2000, kind))
 
-
-# file = Path("data/raw/vllm-0.10.1/CMakeLists.txt")
-# content = file.read_text(encoding="utf-8")
-
-
-# result: list[Chunk] = markdownTextSplitter(content, file.as_posix())
-
-# print("OK", sum(1 for t in result if t.text == content[t.start:t.end]))
-# print("KO", sum(1 for t in result if not t.text ==
-#       content[t.start:t.end]))
-# print(len(result))
-
-# print("#"*100)
-# file = Path("data/raw/vllm-0.10.1/setup.py")
-# content = file.read_text(encoding="utf-8")
-# result: list[Chunk] = pythonCodeTextSplitter(content, file.as_posix())
-
-# print("OK", sum(1 for t in result if t.text == content[t.start:t.end]))
-# print("KO", sum(1 for t in result if not t.text ==
-#       content[t.start:t.end]))
-# print(len(result))
+    file_to_save: Path = Path(DEFAULT_INDEX_DIR + "/" + CHUNKS_FILENAME)
+    if file_to_save.exists():
+        shutil.rmtree(DEFAULT_INDEX_DIR)
+    file_to_save.write_text(chunks)
+    
+build()
