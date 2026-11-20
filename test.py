@@ -105,7 +105,8 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
     return chunks
 
 
-def load_model()
+def load_model():
+    ...
 
 
 def build():
