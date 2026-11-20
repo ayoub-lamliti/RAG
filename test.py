@@ -4,14 +4,15 @@ from typing import Callable
 from functools import wraps
 import sys
 from rag.model import Chunk, FileKind
-from rag.constants import CHUNKS_FILENAME, CORPUS_PREFIX, DEFAULT_INDEX_DIR
+from rag.constants import CHUNKS_FILENAME, CORPUS_PREFIX, DEFAULT_INDEX_DIR, BM25_DIRNAME
 import shutil
-
+from bm25s import BM25
 SUFFIX_DEFAULT = {
     ".py": FileKind.PYTHON,
     ".md": FileKind.MARKDOWN,
     ".txt": FileKind.MARKDOWN
 }
+to_save: Path = Path(DEFAULT_INDEX_DIR)
 
 
 def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
@@ -105,10 +106,6 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
     return chunks
 
 
-def load_model():
-    ...
-
-
 def build():
     founds: dict[FileKind, list[Path]] = scanner(CORPUS_PREFIX)
     chunks: list[Chunk] = []
@@ -117,9 +114,24 @@ def build():
             chunks.extend(chunking(
                 read_file(path), path.as_posix(), ["\n\n", "\n", " ", ""], 2000, kind))
 
-    file_to_save: Path = Path(DEFAULT_INDEX_DIR + "/" + CHUNKS_FILENAME)
-    if file_to_save.exists():
+    if to_save.exists():
         shutil.rmtree(DEFAULT_INDEX_DIR)
-    file_to_save.write_text(chunks)
-    
-build()
+    to_save.mkdir(parents=True)
+    with open(to_save/CHUNKS_FILENAME, "w") as file:
+        file.write("\n".join([chunk.model_dump_json() for chunk in chunks]))
+
+    retrievre = BM25()
+    retrievre.index([chunk.text for chunk in chunks])
+    retrievre.save(to_save/BM25_DIRNAME)
+
+
+def load() -> tuple[BM25, int]:
+    save_to = Path(to_save/BM25_DIRNAME)
+    if not (save_to/"params.index.json").is_file():
+        raise ValueError(f"BM25 index not found: {save_to}")
+    instance = BM25()
+    loaded_retriever = instance.load(save_to)
+    return (loaded_retriever, loaded_retriever.scores["num_docs"])
+
+
+loaded_retriever, num_docs = load()
