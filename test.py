@@ -4,13 +4,19 @@ from typing import Callable
 from functools import wraps
 import sys
 from rag.model import Chunk, FileKind
-from rag.constants import CHUNKS_FILENAME, CORPUS_PREFIX, DEFAULT_INDEX_DIR, BM25_DIRNAME
+from rag.constants import (
+    CHUNKS_FILENAME,
+    CORPUS_PREFIX,
+    DEFAULT_INDEX_DIR,
+    BM25_DIRNAME,
+)
 import shutil
 from bm25s import BM25
+
 SUFFIX_DEFAULT = {
     ".py": FileKind.PYTHON,
     ".md": FileKind.MARKDOWN,
-    ".txt": FileKind.MARKDOWN
+    ".txt": FileKind.MARKDOWN,
 }
 to_save: Path = Path(DEFAULT_INDEX_DIR)
 
@@ -23,6 +29,7 @@ def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
         except Exception as e:
             print("Error: ", e, file=sys.stderr)
             sys.exit(1)
+
     return wrapper
 
 
@@ -52,8 +59,7 @@ def text_splatter(content: str, seps: list[str], chunk_size: int) -> list[str]:
         return [content]
     if not seps or seps[0] == "":
         return [
-            content[:chunk_size] +
-            text_splatter(content[:chunk_size], seps, chunk_size)
+            content[:chunk_size] + text_splatter(content[:chunk_size], seps, chunk_size)
         ]
 
     pieces = content.split(seps[0])
@@ -90,8 +96,9 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
         else:
             text = "".join(window)
             end = start_index + curr_len
-            chunks.append(Chunk(text=text, file_path=path,
-                          start=start_index, end=end, kind=kind))
+            chunks.append(
+                Chunk(text=text, file_path=path, start=start_index, end=end, kind=kind)
+            )
             while window and (curr_len > overlap or len(piece) + curr_len > chunk_size):
                 r = window.pop(0)
                 curr_len -= len(r)
@@ -101,37 +108,72 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
     if window:
         text = "".join(window)
         end = start_index + curr_len
-        chunks.append(Chunk(text=text, file_path=path,
-                            start=start_index, end=end, kind=kind))
+        chunks.append(
+            Chunk(text=text, file_path=path, start=start_index, end=end, kind=kind)
+        )
     return chunks
 
 
+@error_handler
 def build():
     founds: dict[FileKind, list[Path]] = scanner(CORPUS_PREFIX)
     chunks: list[Chunk] = []
     for kind, paths in founds.items():
         for path in paths:
-            chunks.extend(chunking(
-                read_file(path), path.as_posix(), ["\n\n", "\n", " ", ""], 2000, kind))
+            chunks.extend(
+                chunking(
+                    read_file(path),
+                    path.as_posix(),
+                    ["\n\n", "\n", " ", ""],
+                    2000,
+                    kind,
+                )
+            )
 
     if to_save.exists():
         shutil.rmtree(DEFAULT_INDEX_DIR)
     to_save.mkdir(parents=True)
-    with open(to_save/CHUNKS_FILENAME, "w") as file:
+    with open(to_save / CHUNKS_FILENAME, "w", encoding="utf-8") as file:
         file.write("\n".join([chunk.model_dump_json() for chunk in chunks]))
 
     retrievre = BM25()
     retrievre.index([chunk.text for chunk in chunks])
-    retrievre.save(to_save/BM25_DIRNAME)
+    retrievre.save(to_save / BM25_DIRNAME)
 
 
 def load() -> tuple[BM25, int]:
-    save_to = Path(to_save/BM25_DIRNAME)
-    if not (save_to/"params.index.json").is_file():
+    save_to = Path(to_save / BM25_DIRNAME)
+    if not (save_to / "params.index.json").is_file():
         raise ValueError(f"BM25 index not found: {save_to}")
     instance = BM25()
     loaded_retriever = instance.load(save_to)
     return (loaded_retriever, loaded_retriever.scores["num_docs"])
 
 
-loaded_retriever, num_docs = load()
+@error_handler
+def load_chunks():
+    path = Path(to_save / CHUNKS_FILENAME)
+    if not path.is_file():
+        raise ValueError(f"Chunks file not found: {path}")
+    chunks: list[Chunk] = []
+    with open(path, encoding="utf-8", newline="") as file:
+        for i, line in enumerate(file, start=1):
+            if not line.strip():
+                continue
+            try:
+                chunks.append(Chunk.model_validate_json(line))
+            except Exception as e:
+                raise ValueError(f"Failed to parse chunk at line {i}: {e}")
+    return chunks
+
+
+def search(query: str, k: int):
+    loaded_retriever, num_docs = load()
+    chunks = load_chunks()
+    if num_docs != len(chunks):
+        raise ValueError(
+            f"Number of documents in BM25 index ({num_docs}) does not match number of chunks ({len(chunks)})"
+        )
+        
+    query_tokens = loaded_retriever.t
+    loaded_retriever.retrieve()

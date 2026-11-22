@@ -95,7 +95,6 @@ class Indexer:
                 f"No index in {index_dir}: run the index command first"
             )
         chunks: list[Chunk] = []
-        i = 0
         with open(path, encoding="utf-8") as file:
             for number, line in enumerate(file, start=1):
                 if not line.strip():
