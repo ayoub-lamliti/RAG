@@ -3,12 +3,14 @@ from pprint import pp
 from typing import Callable
 from functools import wraps
 import sys
+import json
 from rag.model import Chunk, FileKind
 from rag.constants import (
     CHUNKS_FILENAME,
     CORPUS_PREFIX,
     DEFAULT_INDEX_DIR,
     BM25_DIRNAME,
+    INDEX_FILENAME
 )
 import shutil
 from bm25s import BM25
@@ -38,6 +40,21 @@ def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
 @error_handler
 def read_file(path: Path):
     return path.read_text(encoding="utf-8", newline="")
+
+
+@error_handler
+def indexing() -> dict[dict[int, int]]:
+    chunks = load_chunks()
+    index: dict = dict()
+
+    for i, chunk in enumerate(chunks):
+        words = tokenize(chunk.text.lower())
+        for word in words:
+            if index.get(word) is not None:
+                index[word][i] = words.count(word)
+            else:
+                index[word] = {}
+    return index
 
 
 @error_handler
@@ -146,9 +163,10 @@ def build():
     with open(to_save / CHUNKS_FILENAME, "w", encoding="utf-8") as file:
         file.write("\n".join([chunk.model_dump_json() for chunk in chunks]))
 
-    retrievre = BM25()
-    retrievre.index([tokenize(chunk.text) for chunk in chunks])
-    retrievre.save(to_save / BM25_DIRNAME)
+    with open(to_save / INDEX_FILENAME, "w", encoding="utf-8") as file:
+        file.write(
+            "\n".join([json.dumps({w: l}) for w, l in indexing().items()])
+        )
 
 
 @error_handler
@@ -192,20 +210,6 @@ def search(query: str, k: int = 10):
     return result, chunks
 
 
-def indexing():
-    chunks = load_chunks()
-    index: dict = dict()
-
-    for chunk in chunks:
-        words = tokenize(chunk.text)
-        for word in words:
-            if index.get(word):
-                index[word] += chunk.text.count(word)
-            else:
-                index[word] = 0
-    return index
-
-
 def idf():
     ...
 
@@ -220,5 +224,11 @@ query = "What activation formats does the fused batched MoE layer return in vLLM
 # print(result)
 # for l in result[0][0]:
 #     print(chunks[l].file_path)
-pp(indexing())
-print(sum(indexing().values()))
+# print(sum(indexing().values()))
+build()
+chunks = load_chunks()
+# pp(data)
+
+# print(chunks[12393].text.lower())
+# print(tokenize(chunks[476].text.lower()))
+# pp(data['spdx'][476])
