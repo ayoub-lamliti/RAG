@@ -11,7 +11,9 @@ from rag.constants import (
     BM25_DIRNAME,
 )
 import shutil
-import bm25s
+from bm25s import BM25
+import re
+
 
 SUFFIX_DEFAULT = {
     ".py": FileKind.PYTHON,
@@ -59,7 +61,8 @@ def text_splatter(content: str, seps: list[str], chunk_size: int) -> list[str]:
         return [content]
     if not seps or seps[0] == "":
         return [
-            content[:chunk_size] + text_splatter(content[:chunk_size], seps, chunk_size)
+            content[:chunk_size] +
+            text_splatter(content[:chunk_size], seps, chunk_size)
         ]
 
     pieces = content.split(seps[0])
@@ -97,7 +100,8 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
             text = "".join(window)
             end = start_index + curr_len
             chunks.append(
-                Chunk(text=text, file_path=path, start=start_index, end=end, kind=kind)
+                Chunk(text=text, file_path=path,
+                      start=start_index, end=end, kind=kind)
             )
             while window and (curr_len > overlap or len(piece) + curr_len > chunk_size):
                 r = window.pop(0)
@@ -109,9 +113,15 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
         text = "".join(window)
         end = start_index + curr_len
         chunks.append(
-            Chunk(text=text, file_path=path, start=start_index, end=end, kind=kind)
+            Chunk(text=text, file_path=path,
+                  start=start_index, end=end, kind=kind)
         )
     return chunks
+
+
+@error_handler
+def tokenize(s: str) -> list[str]:
+    return re.findall(r"\w+", s)
 
 
 @error_handler
@@ -136,16 +146,17 @@ def build():
     with open(to_save / CHUNKS_FILENAME, "w", encoding="utf-8") as file:
         file.write("\n".join([chunk.model_dump_json() for chunk in chunks]))
 
-    retrievre = bm25s.BM25()
-    retrievre.index([chunk.text for chunk in chunks])
+    retrievre = BM25()
+    retrievre.index([tokenize(chunk.text) for chunk in chunks])
     retrievre.save(to_save / BM25_DIRNAME)
 
 
-def load() -> tuple[bm25s.BM25, int]:
+@error_handler
+def load() -> tuple[BM25, int]:
     save_to = Path(to_save / BM25_DIRNAME)
     if not (save_to / "params.index.json").is_file():
         raise ValueError(f"BM25 index not found: {save_to}")
-    instance = bm25s.BM25()
+    instance = BM25()
     loaded_retriever = instance.load(save_to)
     return (loaded_retriever, loaded_retriever.scores["num_docs"])
 
@@ -167,20 +178,47 @@ def load_chunks():
     return chunks
 
 
+@error_handler
 def search(query: str, k: int = 10):
+    build()
     loaded_retriever, num_docs = load()
     chunks = load_chunks()
     if num_docs != len(chunks):
         raise ValueError(
             f"Number of documents in BM25 index ({num_docs}) does not match number of chunks ({len(chunks)})"
         )
-    query_tokens = bm25s.tokenize(query)
-    result = loaded_retriever.retrieve(query_tokens, k=k)
+    query_tokens = tokenize(query)
+    result = loaded_retriever.retrieve([query_tokens], k=k)
     return result, chunks
 
-result, chunks = search(
-        "What HTTP endpoint is used to dynamically load a LoRA adapter in vLLM?", 30
-    )
+
+def indexing():
+    chunks = load_chunks()
+    index: dict = dict()
+
+    for chunk in chunks:
+        words = tokenize(chunk.text)
+        for word in words:
+            if index.get(word):
+                index[word] += chunk.text.count(word)
+            else:
+                index[word] = 0
+    return index
+
+
+def idf():
+    ...
+
+
+def tf():
+    ...
+
+
+query = "What activation formats does the fused batched MoE layer return in vLLM?"
+# print(tokenize(query))
+# result, chunks = search(query, 80)
+# print(result)
 # for l in result[0][0]:
 #     print(chunks[l].file_path)
-print(result)
+pp(indexing())
+print(sum(indexing().values()))
