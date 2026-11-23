@@ -11,7 +11,7 @@ from rag.constants import (
     BM25_DIRNAME,
 )
 import shutil
-from bm25s import BM25
+import bm25s
 
 SUFFIX_DEFAULT = {
     ".py": FileKind.PYTHON,
@@ -136,16 +136,16 @@ def build():
     with open(to_save / CHUNKS_FILENAME, "w", encoding="utf-8") as file:
         file.write("\n".join([chunk.model_dump_json() for chunk in chunks]))
 
-    retrievre = BM25()
+    retrievre = bm25s.BM25()
     retrievre.index([chunk.text for chunk in chunks])
     retrievre.save(to_save / BM25_DIRNAME)
 
 
-def load() -> tuple[BM25, int]:
+def load() -> tuple[bm25s.BM25, int]:
     save_to = Path(to_save / BM25_DIRNAME)
     if not (save_to / "params.index.json").is_file():
         raise ValueError(f"BM25 index not found: {save_to}")
-    instance = BM25()
+    instance = bm25s.BM25()
     loaded_retriever = instance.load(save_to)
     return (loaded_retriever, loaded_retriever.scores["num_docs"])
 
@@ -167,13 +167,20 @@ def load_chunks():
     return chunks
 
 
-def search(query: str, k: int):
+def search(query: str, k: int = 10):
     loaded_retriever, num_docs = load()
     chunks = load_chunks()
     if num_docs != len(chunks):
         raise ValueError(
             f"Number of documents in BM25 index ({num_docs}) does not match number of chunks ({len(chunks)})"
         )
-        
-    query_tokens = loaded_retriever.t
-    loaded_retriever.retrieve()
+    query_tokens = bm25s.tokenize(query)
+    result = loaded_retriever.retrieve(query_tokens, k=k)
+    return result, chunks
+
+result, chunks = search(
+        "What HTTP endpoint is used to dynamically load a LoRA adapter in vLLM?", 30
+    )
+# for l in result[0][0]:
+#     print(chunks[l].file_path)
+print(result)
