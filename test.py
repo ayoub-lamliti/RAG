@@ -214,21 +214,7 @@ def idf():
     ...
 
 
-def tf():
-    ...
+def tf(): ...
 
 
 query = "What activation formats does the fused batched MoE layer return in vLLM?"
-# print(tokenize(query))
-# result, chunks = search(query, 80)
-# print(result)
-# for l in result[0][0]:
-#     print(chunks[l].file_path)
-# print(sum(indexing().values()))
-build()
-chunks = load_chunks()
-# pp(data)
-
-# print(chunks[12393].text.lower())
-# print(tokenize(chunks[476].text.lower()))
-# pp(data['spdx'][476])
