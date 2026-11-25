@@ -247,6 +247,9 @@ query_tokens = tokenize(query)
 index = dict()
 with open(to_save / INDEX_FILENAME, encoding="utf-8") as file:
     for line in file:
-        json.loads(line)
+        for k, v in json.loads(line).items():
+            index[k] = {int(i): int(n) for i, n in v.items()}
+print(index["license"])
+
 # for q in query_tokens:
 #     bm25(q, )
