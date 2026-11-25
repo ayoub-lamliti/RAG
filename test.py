@@ -115,9 +115,16 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
         else:
             text = "".join(window)
             end = start_index + curr_len
-            chunks.append(
-                Chunk(text=text, file_path=path, start=start_index, end=end, kind=kind)
-            )
+            if content[start_index:end] == text:
+                chunks.append(
+                    Chunk(
+                        text=text, file_path=path, start=start_index, end=end, kind=kind
+                    )
+                )
+            else:
+                raise ValueError(
+                    f"Chunk text does not match original content: {content[start_index:end]} != {text}"
+                )
             while window and (curr_len > overlap or len(piece) + curr_len > chunk_size):
                 r = window.pop(0)
                 curr_len -= len(r)
@@ -127,9 +134,14 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
     if window:
         text = "".join(window)
         end = start_index + curr_len
-        chunks.append(
-            Chunk(text=text, file_path=path, start=start_index, end=end, kind=kind)
-        )
+        if content[start_index:end] == text:
+            chunks.append(
+                Chunk(text=text, file_path=path, start=start_index, end=end, kind=kind)
+            )
+        else:
+            raise ValueError(
+                f"Chunk text does not match original content: {content[start_index:end]} != {text}"
+            )
     return chunks
 
 
@@ -242,14 +254,20 @@ def bm25(
 
 query = "What activation formats does the fused batched MoE layer return in vLLM?"
 
-
-query_tokens = tokenize(query)
+build()
 index = dict()
 with open(to_save / INDEX_FILENAME, encoding="utf-8") as file:
     for line in file:
         for k, v in json.loads(line).items():
             index[k] = {int(i): int(n) for i, n in v.items()}
-print(index["license"])
+
+lenght = 0
+for i in index["license"].keys():
+    lenght += chunks[i].text.lower().count("license")
+
+print("lenght: ", lenght)
+print("files: ", sum(1 for i in index["license"].values()))
+print("total: ", sum(i for i in index["license"].values()))
 
 # for q in query_tokens:
 #     bm25(q, )
