@@ -10,12 +10,12 @@ from rag.constants import (
     CORPUS_PREFIX,
     DEFAULT_INDEX_DIR,
     BM25_DIRNAME,
-    INDEX_FILENAME
+    INDEX_FILENAME,
 )
 import shutil
 from bm25s import BM25
 import re
-
+from math import log
 
 SUFFIX_DEFAULT = {
     ".py": FileKind.PYTHON,
@@ -43,7 +43,7 @@ def read_file(path: Path):
 
 
 @error_handler
-def indexing() -> dict[dict[int, int]]:
+def indexing() -> dict[str, dict[int, int]]:
     chunks = load_chunks()
     index: dict = dict()
 
@@ -59,11 +59,11 @@ def indexing() -> dict[dict[int, int]]:
 
 @error_handler
 def scanner(root: str):
-    root: Path = Path(root)
-    if not root.is_dir():
-        ValueError(f"Corpus root not found: {root}")
+    root_path = Path(root)
+    if not root_path.is_dir():
+        raise ValueError(f"Corpus root not found: {root_path}")
     found: dict[FileKind, list[Path]] = {kind: [] for kind in FileKind}
-    for file in root.rglob("*"):
+    for file in root_path.rglob("*"):
         if not file.is_file():
             continue
         suffix = SUFFIX_DEFAULT.get(file.suffix.lower())
@@ -77,10 +77,9 @@ def text_splatter(content: str, seps: list[str], chunk_size: int) -> list[str]:
     if len(content) < chunk_size:
         return [content]
     if not seps or seps[0] == "":
-        return [
-            content[:chunk_size] +
-            text_splatter(content[:chunk_size], seps, chunk_size)
-        ]
+        return [content[:chunk_size]] + text_splatter(
+            content[:chunk_size], seps, chunk_size
+        )
 
     pieces = content.split(seps[0])
     if seps[0] in ["\nclass", "\ndef", "\n\ndef"]:
@@ -117,8 +116,7 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
             text = "".join(window)
             end = start_index + curr_len
             chunks.append(
-                Chunk(text=text, file_path=path,
-                      start=start_index, end=end, kind=kind)
+                Chunk(text=text, file_path=path, start=start_index, end=end, kind=kind)
             )
             while window and (curr_len > overlap or len(piece) + curr_len > chunk_size):
                 r = window.pop(0)
@@ -130,8 +128,7 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
         text = "".join(window)
         end = start_index + curr_len
         chunks.append(
-            Chunk(text=text, file_path=path,
-                  start=start_index, end=end, kind=kind)
+            Chunk(text=text, file_path=path, start=start_index, end=end, kind=kind)
         )
     return chunks
 
@@ -164,9 +161,7 @@ def build():
         file.write("\n".join([chunk.model_dump_json() for chunk in chunks]))
 
     with open(to_save / INDEX_FILENAME, "w", encoding="utf-8") as file:
-        file.write(
-            "\n".join([json.dumps({w: l}) for w, l in indexing().items()])
-        )
+        file.write("\n".join([json.dumps({w: l}) for w, l in indexing().items()]))
 
 
 @error_handler
@@ -210,11 +205,48 @@ def search(query: str, k: int = 10):
     return result, chunks
 
 
-def idf():
-    ...
+def tf(q: str, index: dict[str, dict[int, int]], chunk: str, avg: int):
+    b = 0.75
+    k = 1.5
+    frequency = sum(v for v in index[q].values())
+    # avg = sum(len(c.text) for c in chunks) / len(chunks)
+    normalization = b - b * (len(chunk) / avg)
+    return (frequency * (k + 1)) / (frequency + k * normalization)
 
 
-def tf(): ...
+def idf(
+    q: str,
+    index: dict[str, dict[int, int]],
+    total: int,
+):
+    n = sum(1 for _ in index[q].values())
+    return log(1 + ((total - n + 0.5) / n + 0.5))
+
+
+chunks = load_chunks()
+result: dict[int, float] = {id: 0 for id in range(len(chunks))}
+
+
+def bm25(
+    q: str,
+    index: dict[str, dict[int, int]],
+    avg: int,
+    total: int,
+    chunks: list[Chunk],
+    buffer: dict[int, float],
+):
+
+    for i, c in enumerate(chunks):
+        buffer[i] = tf(q, index, c.text, avg) * idf(q, index, total)
 
 
 query = "What activation formats does the fused batched MoE layer return in vLLM?"
+
+
+query_tokens = tokenize(query)
+index = dict()
+with open(to_save / INDEX_FILENAME, encoding="utf-8") as file:
+    for line in file:
+        json.loads(line)
+# for q in query_tokens:
+#     bm25(q, )
