@@ -152,10 +152,12 @@ def tokenize(s: str) -> list[str]:
 
 @error_handler
 def build():
+    content = ""
     founds: dict[FileKind, list[Path]] = scanner(CORPUS_PREFIX)
     chunks: list[Chunk] = []
     for kind, paths in founds.items():
         for path in paths:
+            content += " " + read_file(path).lower()
             chunks.extend(
                 chunking(
                     read_file(path),
@@ -165,7 +167,7 @@ def build():
                     kind,
                 )
             )
-
+    print("########", content.count("license"))
     if to_save.exists():
         shutil.rmtree(DEFAULT_INDEX_DIR)
     to_save.mkdir(parents=True)
