@@ -167,7 +167,7 @@ def build():
                     kind,
                 )
             )
-    print("########", content.count("license"))
+    print("########", tokenize(content).count("license"))
     if to_save.exists():
         shutil.rmtree(DEFAULT_INDEX_DIR)
     to_save.mkdir(parents=True)
@@ -263,13 +263,18 @@ with open(to_save / INDEX_FILENAME, encoding="utf-8") as file:
         for k, v in json.loads(line).items():
             index[k] = {int(i): int(n) for i, n in v.items()}
 
-lenght = 0
-for i in index["license"].keys():
-    lenght += chunks[i].text.lower().count("license")
+print(
+    chunks[12122].text,
+    # chunks[12123].text,
+    # chunks[12124].text,
+    # chunks[12125].text,
+    # chunks[12126].text,
+    # chunks[12127].text,
+    # chunks[12128].text,
+)
 
-print("lenght: ", lenght)
-print("files: ", sum(1 for i in index["license"].values()))
-print("total: ", sum(i for i in index["license"].values()))
+# print("files: ", sum(1 for i in index["license"].values()))
+print("total: ", index["license"][12122])
 
 # for q in query_tokens:
 #     bm25(q, )
