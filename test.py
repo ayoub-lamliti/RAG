@@ -4,7 +4,14 @@ from typing import Callable
 from functools import wraps
 import sys
 import json
-from rag.model import Chunk, FileKind
+from rag.model import (
+    Chunk,
+    FileKind,
+    RagDataset,
+    MinimalSource,
+    AnsweredQuestion,
+    UnansweredQuestion,
+)
 from rag.constants import (
     CHUNKS_FILENAME,
     CORPUS_PREFIX,
@@ -16,6 +23,7 @@ import shutil
 from bm25s import BM25
 import re
 from math import log
+import time
 
 SUFFIX_DEFAULT = {
     ".py": FileKind.PYTHON,
@@ -23,6 +31,7 @@ SUFFIX_DEFAULT = {
     ".txt": FileKind.MARKDOWN,
 }
 to_save: Path = Path(DEFAULT_INDEX_DIR)
+threshold: float = 0.05
 
 
 def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
@@ -31,7 +40,7 @@ def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
         try:
             return func(*args, **kargs)
         except Exception as e:
-            print("Error: ", e, file=sys.stderr)
+            print(f"Error: location -> {func.__name__} =>", e, file=sys.stderr)
             sys.exit(1)
 
     return wrapper
@@ -50,10 +59,9 @@ def indexing() -> dict[str, dict[int, int]]:
     for i, chunk in enumerate(chunks):
         words = tokenize(chunk.text.lower())
         for word in words:
-            if index.get(word) is not None:
-                index[word][i] = words.count(word)
-            else:
+            if index.get(word) is None:
                 index[word] = {}
+            index[word][i] = index[word].get(i, 0) + 1
     return index
 
 
@@ -63,7 +71,7 @@ def scanner(root: str):
     if not root_path.is_dir():
         raise ValueError(f"Corpus root not found: {root_path}")
     found: dict[FileKind, list[Path]] = {kind: [] for kind in FileKind}
-    for file in root_path.rglob("*"):
+    for file in sorted(root_path.rglob("*")):
         if not file.is_file():
             continue
         suffix = SUFFIX_DEFAULT.get(file.suffix.lower())
@@ -152,8 +160,8 @@ def tokenize(s: str) -> list[str]:
 
 @error_handler
 def build():
-    content = ""
     founds: dict[FileKind, list[Path]] = scanner(CORPUS_PREFIX)
+    chunks: list[Chunk] = []
     for kind, paths in founds.items():
         for path in paths:
             chunks.extend(
@@ -203,7 +211,7 @@ def load_chunks():
 
 
 @error_handler
-def search(query: str, k: int = 10):
+def search(query: str, chunks: list[Chunk], k: int = 10):
     build()
     loaded_retriever, num_docs = load()
     chunks = load_chunks()
@@ -216,11 +224,14 @@ def search(query: str, k: int = 10):
     return result, chunks
 
 
-def tf(q: str, index: dict[str, dict[int, int]], chunk: str, avg: int):
+def tf(
+    q: str, index: dict[str, dict[int, int]], chunk: str, avg: float, index_chunk: int
+):
     b = 0.75
     k = 1.5
-    frequency = sum(v for v in index[q].values())
-    normalization = b - b * (len(chunk) / avg)
+
+    frequency: int = index.get(q, {}).get(index_chunk, 0)
+    normalization = (1 - b) + b * (len(chunk) / avg)
     return (frequency * (k + 1)) / (frequency + k * normalization)
 
 
@@ -229,25 +240,23 @@ def idf(
     index: dict[str, dict[int, int]],
     total: int,
 ):
-    n = sum(1 for _ in index[q].values())
-    return log(1 + ((total - n + 0.5) / n + 0.5))
-
-
-chunks = load_chunks()
-result: dict[int, float] = {id: 0 for id in range(len(chunks))}
+    n = len(index.get(q, {}))
+    return log(1 + ((total - n + 0.5) / (n + 0.5)))
 
 
 def bm25(
     q: str,
     index: dict[str, dict[int, int]],
-    avg: int,
+    avg: float,
     total: int,
     chunks: list[Chunk],
     buffer: dict[int, float],
 ):
 
     for i, c in enumerate(chunks):
-        buffer[i] = tf(q, index, c.text, avg) * idf(q, index, total)
+        if buffer.get(i) is None:
+            buffer[i] = 0
+        buffer[i] += tf(q, index, c.text, avg, i) * idf(q, index, total)
 
 
 def load_indx():
@@ -258,15 +267,77 @@ def load_indx():
                 index[k] = {int(i): int(n) for i, n in v.items()}
     return index
 
+
+start = time.perf_counter()
 build()
+chunks = load_chunks()
+print(len(chunks))
 index = load_indx()
-query = "What are the default values for FP8_MIN and FP8_MAX constants in vLLM's triton_flash_attention module?"
-query_tokens = tokenize(query.lower())
-avg = sum(len(c.text) for c in chunks) // len(chunks)
-buffer: dict[int, float] = {}
-for q in query_tokens:
-    bm25(q, index, avg, len(chunks), chunks, buffer)
+# print(index["spdx"])
+# print("total: ", sum(i for i in index["spdx"].values()))
+# print("files: ", sum(1 for _ in index["spdx"]))
+print(f"{time.perf_counter() - start:.4f}s")
+
+# # exit()
+# query = "How do you achieve reproducible results in vLLM?"
+# query_tokens = tokenize(query.lower())
+# avg = sum(len(c.text) for c in chunks) / len(chunks)
+# buffer: dict[int, float] = {}
+# for q in query_tokens:
+#     bm25(q, index, avg, len(chunks), chunks, buffer)
 
 
-for l, s in sorted(buffer.items(), key=lambda x: -x[1])[:50]:
-    print(chunks[l].file_path)
+# for l, s in sorted(buffer.items(), key=lambda x: -x[1])[:10]:
+#     print(chunks[l].file_path)
+
+
+def iou(text_first: MinimalSource, text_second: MinimalSource):
+    intresection = min(
+        text_first.last_character_index, text_second.last_character_index
+    ) - max(text_first.first_character_index, text_second.first_character_index)
+    if intresection <= 0:
+        return 0.0
+    union = max(
+        text_first.last_character_index, text_second.last_character_index
+    ) - min(text_first.first_character_index, text_second.first_character_index)
+
+    return intresection / union
+
+
+def is_hit(
+    path_first: Path,
+    path_second: Path,
+    text_first: MinimalSource,
+    text_second: MinimalSource,
+):
+    return path_first == path_second and iou(text_first, text_second) > threshold
+
+
+def retrieve(k: int = 10):
+    buffer: dict[int, float] = {}
+    avg = sum(len(c.text) for c in chunks) / len(chunks)
+    for q in query_tokens:
+        bm25(q, index, avg, len(chunks), chunks, buffer)
+    return sorted(buffer.items(), key=lambda item: -item[1])[:k]
+
+
+correction: dict[str, list[MinimalSource]] = {}
+code = "data/datasets_public/public/AnsweredQuestions/dataset_code_public.json"
+docs = "data/datasets_public/public/AnsweredQuestions/dataset_docs_public.json"
+with open(code) as file:
+    for l in RagDataset.model_validate_json(file.read()).rag_questions:
+        if isinstance(l, AnsweredQuestion):
+            correction[l.question] = l.sources
+
+
+ks: dict[int, float] = {k: 0 for k in [1, 3, 5, 10]}
+
+
+for q, ls in correction.items():
+    query_tokens = tokenize(q.lower())
+
+    for k in ks:
+        ks[k] += sum(score for _, score in retrieve())
+
+for k, v in ks.items():
+    print(f"k@{k}: {v/len(correction):.3f}%")
