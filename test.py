@@ -313,7 +313,7 @@ def is_hit(
     return path_first == path_second and iou(text_first, text_second) > threshold
 
 
-def retrieve(k: int = 10):
+def retrieve(query_tokens: list[str], k: int = 10):
     buffer: dict[int, float] = {}
     avg = sum(len(c.text) for c in chunks) / len(chunks)
     for q in query_tokens:
@@ -335,9 +335,8 @@ ks: dict[int, float] = {k: 0 for k in [1, 3, 5, 10]}
 
 for q, ls in correction.items():
     query_tokens = tokenize(q.lower())
-
     for k in ks:
-        ks[k] += sum(score for _, score in retrieve())
+        ks[k] += sum(score for _, score in retrieve(query_tokens, k))
 
 for k, v in ks.items():
     print(f"k@{k}: {v/len(correction):.3f}%")
