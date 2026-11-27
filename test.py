@@ -154,10 +154,8 @@ def tokenize(s: str) -> list[str]:
 def build():
     content = ""
     founds: dict[FileKind, list[Path]] = scanner(CORPUS_PREFIX)
-    chunks: list[Chunk] = []
     for kind, paths in founds.items():
         for path in paths:
-            content += " " + read_file(path).lower()
             chunks.extend(
                 chunking(
                     read_file(path),
@@ -167,7 +165,6 @@ def build():
                     kind,
                 )
             )
-    print("########", tokenize(content).count("license"))
     if to_save.exists():
         shutil.rmtree(DEFAULT_INDEX_DIR)
     to_save.mkdir(parents=True)
@@ -223,7 +220,6 @@ def tf(q: str, index: dict[str, dict[int, int]], chunk: str, avg: int):
     b = 0.75
     k = 1.5
     frequency = sum(v for v in index[q].values())
-    # avg = sum(len(c.text) for c in chunks) / len(chunks)
     normalization = b - b * (len(chunk) / avg)
     return (frequency * (k + 1)) / (frequency + k * normalization)
 
@@ -254,27 +250,23 @@ def bm25(
         buffer[i] = tf(q, index, c.text, avg) * idf(q, index, total)
 
 
-query = "What activation formats does the fused batched MoE layer return in vLLM?"
+def load_indx():
+    index = dict()
+    with open(to_save / INDEX_FILENAME, encoding="utf-8") as file:
+        for line in file:
+            for k, v in json.loads(line).items():
+                index[k] = {int(i): int(n) for i, n in v.items()}
+    return index
 
 build()
-index = dict()
-with open(to_save / INDEX_FILENAME, encoding="utf-8") as file:
-    for line in file:
-        for k, v in json.loads(line).items():
-            index[k] = {int(i): int(n) for i, n in v.items()}
+index = load_indx()
+query = "What are the default values for FP8_MIN and FP8_MAX constants in vLLM's triton_flash_attention module?"
+query_tokens = tokenize(query.lower())
+avg = sum(len(c.text) for c in chunks) // len(chunks)
+buffer: dict[int, float] = {}
+for q in query_tokens:
+    bm25(q, index, avg, len(chunks), chunks, buffer)
 
-print(
-    chunks[12122].text,
-    # chunks[12123].text,
-    # chunks[12124].text,
-    # chunks[12125].text,
-    # chunks[12126].text,
-    # chunks[12127].text,
-    # chunks[12128].text,
-)
 
-# print("files: ", sum(1 for i in index["license"].values()))
-print("total: ", index["license"][12122])
-
-# for q in query_tokens:
-#     bm25(q, )
+for l, s in sorted(buffer.items(), key=lambda x: -x[1])[:50]:
+    print(chunks[l].file_path)
