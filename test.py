@@ -155,7 +155,7 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
 
 @error_handler
 def tokenize(s: str) -> list[str]:
-    return re.findall(r"\w+", s)
+    return re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|\d|\W|$)|\d+", s)
 
 
 @error_handler
@@ -228,7 +228,7 @@ def tf(
     q: str, index: dict[str, dict[int, int]], chunk: str, avg: float, index_chunk: int
 ):
     b = 0.75
-    k = 1.5
+    k = 1.6
 
     frequency: int = index.get(q, {}).get(index_chunk, 0)
     normalization = (1 - b) + b * (len(chunk) / avg)
@@ -259,8 +259,8 @@ def bm25(
         buffer[i] += tf(q, index, c.text, avg, i) * idf(q, index, total)
 
 
-def load_indx():
-    index = dict()
+def load_indx() -> dict[str, dict[int, int]]:
+    index: dict[str, dict[int, int]] = dict()
     with open(to_save / INDEX_FILENAME, encoding="utf-8") as file:
         for line in file:
             for k, v in json.loads(line).items():
@@ -268,75 +268,87 @@ def load_indx():
     return index
 
 
-start = time.perf_counter()
-build()
-chunks = load_chunks()
-print(len(chunks))
-index = load_indx()
-# print(index["spdx"])
-# print("total: ", sum(i for i in index["spdx"].values()))
-# print("files: ", sum(1 for _ in index["spdx"]))
-print(f"{time.perf_counter() - start:.4f}s")
-
-# # exit()
-# query = "How do you achieve reproducible results in vLLM?"
-# query_tokens = tokenize(query.lower())
-# avg = sum(len(c.text) for c in chunks) / len(chunks)
-# buffer: dict[int, float] = {}
-# for q in query_tokens:
-#     bm25(q, index, avg, len(chunks), chunks, buffer)
-
-
-# for l, s in sorted(buffer.items(), key=lambda x: -x[1])[:10]:
-#     print(chunks[l].file_path)
-
-
-def iou(text_first: MinimalSource, text_second: MinimalSource):
-    intresection = min(
-        text_first.last_character_index, text_second.last_character_index
-    ) - max(text_first.first_character_index, text_second.first_character_index)
+def iou(first: MinimalSource, second: MinimalSource):
+    intresection = min(first.last_character_index, second.last_character_index) - max(
+        first.first_character_index, second.first_character_index
+    )
     if intresection <= 0:
         return 0.0
-    union = max(
-        text_first.last_character_index, text_second.last_character_index
-    ) - min(text_first.first_character_index, text_second.first_character_index)
+    union = max(first.last_character_index, second.last_character_index) - min(
+        first.first_character_index, second.first_character_index
+    )
 
     return intresection / union
 
 
 def is_hit(
-    path_first: Path,
-    path_second: Path,
-    text_first: MinimalSource,
-    text_second: MinimalSource,
+    found: MinimalSource,
+    correct: MinimalSource,
 ):
-    return path_first == path_second and iou(text_first, text_second) > threshold
+    return found.file_path == correct.file_path and iou(found, correct) >= threshold
 
 
-def retrieve(query_tokens: list[str], k: int = 10):
+def retrieve(
+    query_tokens: list[str],
+    chunks: list[Chunk],
+    index: dict[str, dict[int, int]],
+    k: int = 10,
+) -> list[MinimalSource]:
     buffer: dict[int, float] = {}
     avg = sum(len(c.text) for c in chunks) / len(chunks)
     for q in query_tokens:
         bm25(q, index, avg, len(chunks), chunks, buffer)
-    return sorted(buffer.items(), key=lambda item: -item[1])[:k]
+    result = sorted(buffer.items(), key=lambda item: -item[1])[:k]
+    return [
+        MinimalSource(
+            file_path=chunks[id].file_path,
+            first_character_index=chunks[id].start,
+            last_character_index=chunks[id].end,
+        )
+        for id, _ in result
+    ]
 
 
-correction: dict[str, list[MinimalSource]] = {}
-code = "data/datasets_public/public/AnsweredQuestions/dataset_code_public.json"
-docs = "data/datasets_public/public/AnsweredQuestions/dataset_docs_public.json"
-with open(code) as file:
-    for l in RagDataset.model_validate_json(file.read()).rag_questions:
-        if isinstance(l, AnsweredQuestion):
-            correction[l.question] = l.sources
+def question_recall(
+    result: list[MinimalSource], correct: list[MinimalSource], k: int
+) -> float:
+    return sum(1 for c in correct if any(is_hit(c, r) for r in result[:k])) / len(
+        correct
+    )
 
 
-ks: dict[int, float] = {k: 0 for k in [1, 3, 5, 10]}
+def recall_at_k(correction: dict[str, list[MinimalSource]]) -> dict[int, float]:
+    ks: dict[int, float] = {k: 0 for k in [1, 3, 5, 10]}
+    for q, ls in correction.items():
+        query_tokens = tokenize(q.lower())
+        for k in ks:
+            result = retrieve(query_tokens, chunks, index)
+            ks[k] += question_recall(result, ls, k)
+    return {k: s / len(correction) for k, s in ks.items()}
 
 
-for q, ls in correction.items():
-    query_tokens = tokenize(q.lower())
-    for k in ks:
-        ks[k] += sum(score for _, score in retrieve(query_tokens, k))
+def ev(path):
+    correction: dict[str, list[MinimalSource]] = {}
+    with open(path) as file:
+        for l in RagDataset.model_validate_json(file.read()).rag_questions:
+            if isinstance(l, AnsweredQuestion):
+                correction[l.question] = l.sources
 
-for k, v in ks.items():
-    print(f"k@{k}: {v/len(correction):.3f}%")
+    for k, v in recall_at_k(correction).items():
+        print(f"k@{k}: {v:.3f} {v:.1%}%")
+
+
+build()
+chunks = load_chunks()
+index = load_indx()
+
+paths = {
+    "dataset_code_public": "data/datasets_public/public/AnsweredQuestions/dataset_code_public.json",
+    "dataset_docs_public": "data/datasets_public/public/AnsweredQuestions/dataset_docs_public.json",
+}
+
+for name, path in paths.items():
+    print(name)
+    start = time.perf_counter()
+    ev(path)
+    print(f"{time.perf_counter() - start:.4f}s")
