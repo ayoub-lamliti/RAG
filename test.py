@@ -155,7 +155,7 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
 
 @error_handler
 def tokenize(s: str) -> list[str]:
-    return re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|\d|\W|$)|\d+", s)
+    return re.findall(r"\w+", s)
 
 
 @error_handler
