@@ -32,6 +32,7 @@ SUFFIX_DEFAULT = {
 }
 to_save: Path = Path(DEFAULT_INDEX_DIR)
 threshold: float = 0.05
+regex = r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|\d|\W|$)|\d+"
 
 
 def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
@@ -155,7 +156,7 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
 
 @error_handler
 def tokenize(s: str) -> list[str]:
-    return re.findall(r"\w+", s)
+    return re.findall(regex, s)
 
 
 @error_handler
@@ -337,18 +338,22 @@ def ev(path):
     for k, v in recall_at_k(correction).items():
         print(f"k@{k}: {v:.3f} {v:.1%}%")
 
-
+start = time.perf_counter()
 build()
+print(f"{time.perf_counter() - start:.4f}s")
+exit()
 chunks = load_chunks()
 index = load_indx()
 
 paths = {
-    "dataset_code_public": "data/datasets_public/public/AnsweredQuestions/dataset_code_public.json",
-    "dataset_docs_public": "data/datasets_public/public/AnsweredQuestions/dataset_docs_public.json",
+    "code": "data/datasets_public/public/AnsweredQuestions/dataset_code_public.json",
+    "docs": "data/datasets_public/public/AnsweredQuestions/dataset_docs_public.json",
 }
 
 for name, path in paths.items():
-    print(name)
+    print("\t", "#"*9)
+    print("\t", "#", name.upper(), "#")
+    print("\t", "#"*7)
     start = time.perf_counter()
     ev(path)
     print(f"{time.perf_counter() - start:.4f}s")
