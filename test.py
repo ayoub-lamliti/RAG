@@ -32,7 +32,7 @@ SUFFIX_DEFAULT = {
 }
 to_save: Path = Path(DEFAULT_INDEX_DIR)
 threshold: float = 0.05
-regex = r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|\d|\W|$)|\d+"
+regex = r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+"
 
 
 def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
@@ -341,7 +341,6 @@ def ev(path):
 start = time.perf_counter()
 build()
 print(f"{time.perf_counter() - start:.4f}s")
-exit()
 chunks = load_chunks()
 index = load_indx()
 
