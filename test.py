@@ -32,7 +32,7 @@ SUFFIX_DEFAULT = {
 }
 to_save: Path = Path(DEFAULT_INDEX_DIR)
 threshold: float = 0.05
-regex = r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+"
+regex = r"[a-z0-9]+"
 
 
 def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
@@ -58,7 +58,7 @@ def indexing() -> dict[str, dict[int, int]]:
     index: dict = dict()
 
     for i, chunk in enumerate(chunks):
-        words = tokenize(chunk.text.lower())
+        words = tokenize(chunk.text)
         for word in words:
             if index.get(word) is None:
                 index[word] = {}
@@ -156,7 +156,7 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
 
 @error_handler
 def tokenize(s: str) -> list[str]:
-    return re.findall(regex, s)
+    return re.findall(regex, s.lower())
 
 
 @error_handler
@@ -321,7 +321,7 @@ def question_recall(
 def recall_at_k(correction: dict[str, list[MinimalSource]]) -> dict[int, float]:
     ks: dict[int, float] = {k: 0 for k in [1, 3, 5, 10]}
     for q, ls in correction.items():
-        query_tokens = tokenize(q.lower())
+        query_tokens = tokenize(q)
         for k in ks:
             result = retrieve(query_tokens, chunks, index)
             ks[k] += question_recall(result, ls, k)
