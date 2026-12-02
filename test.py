@@ -10,7 +10,6 @@ from rag.model import (
     RagDataset,
     MinimalSource,
     AnsweredQuestion,
-    UnansweredQuestion,
 )
 from rag.constants import (
     CHUNKS_FILENAME,
@@ -25,16 +24,31 @@ import re
 from math import log
 import time
 
+from tqdm import tqdm
+from time import sleep
+
 SUFFIX_DEFAULT = {
     ".py": FileKind.PYTHON,
     ".md": FileKind.MARKDOWN,
     ".txt": FileKind.MARKDOWN,
 }
+
 to_save: Path = Path(DEFAULT_INDEX_DIR)
 threshold: float = 0.05
 regex = r"[a-z0-9]+"
 
+# print(Path(DEFAULT_INDEX_DIR).exists())
 
+
+# for i in tqdm(range(5)):
+#     sleep(2)
+
+#     print(f"Error {i}")
+
+# exit()
+
+
+# done
 def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
     @wraps(func)
     def wrapper(*args: P.args, **kargs: P.kwargs) -> R:
@@ -47,11 +61,13 @@ def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
     return wrapper
 
 
+# done
 @error_handler
 def read_file(path: Path):
     return path.read_text(encoding="utf-8", newline="")
 
 
+# done
 @error_handler
 def indexing() -> dict[str, dict[int, int]]:
     chunks = load_chunks()
@@ -66,6 +82,7 @@ def indexing() -> dict[str, dict[int, int]]:
     return index
 
 
+# done
 @error_handler
 def scanner(root: str):
     root_path = Path(root)
@@ -81,47 +98,75 @@ def scanner(root: str):
     return found
 
 
-@error_handler
-def text_splatter(content: str, seps: list[str], chunk_size: int) -> list[str]:
-    if len(content) < chunk_size:
-        return [content]
-    if not seps or seps[0] == "":
-        return [content[:chunk_size]] + text_splatter(
-            content[:chunk_size], seps, chunk_size
-        )
+class Chunker:
+    def __int__(self, chunk_size: int):
+        self.chunk_size = chunk_size
 
-    pieces = content.split(seps[0])
-    if seps[0] in ["\nclass", "\ndef", "\n\ndef"]:
-        pieces = [pieces[0]] + [seps[0] + piece for piece in pieces[1:]]
-    else:
-        pieces = [piece + seps[0] for piece in pieces[:-1]] + [pieces[-1]]
-    _pieces: list[str] = []
-    for piece in pieces:
-        if not piece:
-            continue
-        if len(piece) <= chunk_size:
-            _pieces.append(piece)
+    @error_handler
+    def text_splatter(self, content: str, seps: list[str]) -> list[str]:
+        if len(content) < self.chunk_size:
+            return [content]
+        if not seps or seps[0] == "":
+            return [content[: self.chunk_size]] + self.text_splatter(
+                content[: self.chunk_size], seps
+            )
+
+        pieces = content.split(seps[0])
+        if seps[0] in ["\nclass", "\ndef", "\n\ndef"]:
+            pieces = [pieces[0]] + [seps[0] + piece for piece in pieces[1:]]
         else:
-            _pieces.extend(text_splatter(piece, seps[1:], chunk_size))
-    return _pieces
+            pieces = [piece + seps[0] for piece in pieces[:-1]] + [pieces[-1]]
+        _pieces: list[str] = []
+        for piece in pieces:
+            if not piece:
+                continue
+            if len(piece) <= self.chunk_size:
+                _pieces.append(piece)
+            else:
+                _pieces.extend(self.text_splatter(piece, seps[1:]))
+        return _pieces
 
+    @error_handler
+    def chunking(self, content: str, path: str, seps: list[str], kind: FileKind):
+        pieces = self.text_splatter(content, seps)
+        window: list[str] = []
+        chunks: list[Chunk] = []
 
-@error_handler
-def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: FileKind):
-    pieces = text_splatter(content, seps, chunk_size)
-    window: list[str] = []
-    chunks: list[Chunk] = []
-
-    start_index: int = 0
-    curr_len: int = 0
-    overlap: int = chunk_size // 20
-    for piece in pieces:
-        if not piece:
-            continue
-        if len(piece) + curr_len <= chunk_size:
-            window.append(piece)
-            curr_len += len(piece)
-        else:
+        start_index: int = 0
+        curr_len: int = 0
+        overlap: int = self.chunk_size // 20
+        for piece in pieces:
+            if not piece:
+                continue
+            if len(piece) + curr_len <= self.chunk_size:
+                window.append(piece)
+                curr_len += len(piece)
+            else:
+                text = "".join(window)
+                end = start_index + curr_len
+                if content[start_index:end] == text:
+                    chunks.append(
+                        Chunk(
+                            text=text,
+                            file_path=path,
+                            start=start_index,
+                            end=end,
+                            kind=kind,
+                        )
+                    )
+                else:
+                    raise ValueError(
+                        f"Chunk text does not match original content: {content[start_index:end]} != {text}"
+                    )
+                while window and (
+                    curr_len > overlap or len(piece) + curr_len > self.chunk_size
+                ):
+                    r = window.pop(0)
+                    curr_len -= len(r)
+                    start_index += len(r)
+                window.append(piece)
+                curr_len += len(piece)
+        if window:
             text = "".join(window)
             end = start_index + curr_len
             if content[start_index:end] == text:
@@ -134,31 +179,16 @@ def chunking(content: str, path: str, seps: list[str], chunk_size: int, kind: Fi
                 raise ValueError(
                     f"Chunk text does not match original content: {content[start_index:end]} != {text}"
                 )
-            while window and (curr_len > overlap or len(piece) + curr_len > chunk_size):
-                r = window.pop(0)
-                curr_len -= len(r)
-                start_index += len(r)
-            window.append(piece)
-            curr_len += len(piece)
-    if window:
-        text = "".join(window)
-        end = start_index + curr_len
-        if content[start_index:end] == text:
-            chunks.append(
-                Chunk(text=text, file_path=path, start=start_index, end=end, kind=kind)
-            )
-        else:
-            raise ValueError(
-                f"Chunk text does not match original content: {content[start_index:end]} != {text}"
-            )
-    return chunks
+        return chunks
 
 
+# done
 @error_handler
 def tokenize(s: str) -> list[str]:
     return re.findall(regex, s.lower())
 
 
+# done
 @error_handler
 def build():
     founds: dict[FileKind, list[Path]] = scanner(CORPUS_PREFIX)
@@ -184,6 +214,7 @@ def build():
         file.write("\n".join([json.dumps({w: l}) for w, l in indexing().items()]))
 
 
+# done
 @error_handler
 def load() -> tuple[BM25, int]:
     save_to = Path(to_save / BM25_DIRNAME)
@@ -194,6 +225,7 @@ def load() -> tuple[BM25, int]:
     return (loaded_retriever, loaded_retriever.scores["num_docs"])
 
 
+# done
 @error_handler
 def load_chunks():
     path = Path(to_save / CHUNKS_FILENAME)
@@ -211,6 +243,7 @@ def load_chunks():
     return chunks
 
 
+# done
 @error_handler
 def search(query: str, chunks: list[Chunk], k: int = 10):
     build()
@@ -225,41 +258,54 @@ def search(query: str, chunks: list[Chunk], k: int = 10):
     return result, chunks
 
 
-def tf(
-    q: str, index: dict[str, dict[int, int]], chunk: str, avg: float, index_chunk: int
-):
-    b = 0.75
-    k = 1.6
+# *? start class bm25---------------------------------------------------------------------
+# done
+class Bm25:
+    def __init__(self, chunks: list[Chunk], index: dict[str, dict[int, int]]) -> None:
+        self.b = 0.75
+        self.k1 = 1.6
+        self.chunks: list[tuple[list[str], int]] = [
+            (tokenize(c.text), len(c.text)) for c in chunks
+        ]
+        self.index: dict[str, dict[int, int]] = index
+        self.avg = sum(l for _, l in self.chunks) / len(chunks)
+        self.total = len(chunks)
 
-    frequency: int = index.get(q, {}).get(index_chunk, 0)
-    normalization = (1 - b) + b * (len(chunk) / avg)
-    return (frequency * (k + 1)) / (frequency + k * normalization)
+    def tf(
+        self,
+        q: str,
+        length_chunk: int,
+        index_chunk: int,
+    ):
+
+        frequency: int = index.get(q, {}).get(index_chunk, 0)
+        normalization = (1 - self.b) + self.b * (length_chunk / self.avg)
+        return (frequency * (self.k1 + 1)) / (frequency + self.k1 * normalization)
+
+    def idf(
+        self,
+        q: str,
+    ):
+        n = len(index.get(q, {}))
+        return log(1 + ((self.total - n + 0.5) / (n + 0.5)))
+
+    def bm25(
+        self,
+        query_tokens: list[str],
+    ) -> dict[int, float]:
+        buffer: dict[int, float] = {}
+        for q in query_tokens:
+            for i, (_, l) in enumerate(self.chunks):
+                if buffer.get(i) is None:
+                    buffer[i] = 0
+                buffer[i] += self.tf(q, l, i) * self.idf(q)
+        return buffer
 
 
-def idf(
-    q: str,
-    index: dict[str, dict[int, int]],
-    total: int,
-):
-    n = len(index.get(q, {}))
-    return log(1 + ((total - n + 0.5) / (n + 0.5)))
+# *? end class bm25---------------------------------------------------------------------
 
 
-def bm25(
-    q: str,
-    index: dict[str, dict[int, int]],
-    avg: float,
-    total: int,
-    chunks: list[Chunk],
-    buffer: dict[int, float],
-):
-
-    for i, c in enumerate(chunks):
-        if buffer.get(i) is None:
-            buffer[i] = 0
-        buffer[i] += tf(q, index, c.text, avg, i) * idf(q, index, total)
-
-
+# done
 def load_indx() -> dict[str, dict[int, int]]:
     index: dict[str, dict[int, int]] = dict()
     with open(to_save / INDEX_FILENAME, encoding="utf-8") as file:
@@ -282,6 +328,7 @@ def iou(first: MinimalSource, second: MinimalSource):
     return intresection / union
 
 
+# done
 def is_hit(
     found: MinimalSource,
     correct: MinimalSource,
@@ -289,16 +336,18 @@ def is_hit(
     return found.file_path == correct.file_path and iou(found, correct) >= threshold
 
 
+chunks = load_chunks()
+index = load_indx()
+bm25 = Bm25(chunks, index)
+
+
+# done
 def retrieve(
     query_tokens: list[str],
     chunks: list[Chunk],
-    index: dict[str, dict[int, int]],
     k: int = 10,
 ) -> list[MinimalSource]:
-    buffer: dict[int, float] = {}
-    avg = sum(len(c.text) for c in chunks) / len(chunks)
-    for q in query_tokens:
-        bm25(q, index, avg, len(chunks), chunks, buffer)
+    buffer = bm25.bm25(query_tokens)
     result = sorted(buffer.items(), key=lambda item: -item[1])[:k]
     return [
         MinimalSource(
@@ -310,6 +359,7 @@ def retrieve(
     ]
 
 
+# done
 def question_recall(
     result: list[MinimalSource], correct: list[MinimalSource], k: int
 ) -> float:
@@ -323,7 +373,7 @@ def recall_at_k(correction: dict[str, list[MinimalSource]]) -> dict[int, float]:
     for q, ls in correction.items():
         query_tokens = tokenize(q)
         for k in ks:
-            result = retrieve(query_tokens, chunks, index)
+            result = retrieve(query_tokens, chunks)
             ks[k] += question_recall(result, ls, k)
     return {k: s / len(correction) for k, s in ks.items()}
 
@@ -338,11 +388,10 @@ def ev(path):
     for k, v in recall_at_k(correction).items():
         print(f"k@{k}: {v:.3f} {v:.1%}%")
 
+
 start = time.perf_counter()
 build()
 print(f"{time.perf_counter() - start:.4f}s")
-chunks = load_chunks()
-index = load_indx()
 
 paths = {
     "code": "data/datasets_public/public/AnsweredQuestions/dataset_code_public.json",
@@ -350,9 +399,9 @@ paths = {
 }
 
 for name, path in paths.items():
-    print("\t", "#"*9)
+    print("\t", "#" * 9)
     print("\t", "#", name.upper(), "#")
-    print("\t", "#"*7)
+    print("\t", "#" * 7)
     start = time.perf_counter()
     ev(path)
     print(f"{time.perf_counter() - start:.4f}s")
