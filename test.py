@@ -26,6 +26,8 @@ import time
 
 from tqdm import tqdm
 from time import sleep
+from rag.scanner import Scanner
+from rag.utils import error_handler, read_file
 
 SUFFIX_DEFAULT = {
     ".py": FileKind.PYTHON,
@@ -45,29 +47,16 @@ regex = r"[a-z0-9]+"
 
 #     print(f"Error {i}")
 
+# path = Path("dd/da/dc/file.json")
+# p = path.with_name(path.name + ".tmp")
+# p.parent.mkdir(parents=True, exist_ok=True)
+# with open(p, "w") as f:
+#     f.write("hellod")
+# p.rename(path)
 # exit()
+scanner = Scanner(CORPUS_PREFIX)
 
 
-# done
-def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
-    @wraps(func)
-    def wrapper(*args: P.args, **kargs: P.kwargs) -> R:
-        try:
-            return func(*args, **kargs)
-        except Exception as e:
-            print(f"Error: location -> {func.__name__} =>", e, file=sys.stderr)
-            sys.exit(1)
-
-    return wrapper
-
-
-# done
-@error_handler
-def read_file(path: Path):
-    return path.read_text(encoding="utf-8", newline="")
-
-
-# done
 @error_handler
 def indexing() -> dict[str, dict[int, int]]:
     chunks = load_chunks()
@@ -83,24 +72,11 @@ def indexing() -> dict[str, dict[int, int]]:
 
 
 # done
-@error_handler
-def scanner(root: str):
-    root_path = Path(root)
-    if not root_path.is_dir():
-        raise ValueError(f"Corpus root not found: {root_path}")
-    found: dict[FileKind, list[Path]] = {kind: [] for kind in FileKind}
-    for file in sorted(root_path.rglob("*")):
-        if not file.is_file():
-            continue
-        suffix = SUFFIX_DEFAULT.get(file.suffix.lower())
-        if suffix is not None:
-            found[suffix].append(file)
-    return found
 
 
 class Chunker:
-    def __int__(self, chunk_size: int):
-        self.chunk_size = chunk_size
+    def __init__(self, chunk_size: int = 2000):
+        self.chunk_size: int = chunk_size
 
     @error_handler
     def text_splatter(self, content: str, seps: list[str]) -> list[str]:
@@ -127,7 +103,7 @@ class Chunker:
         return _pieces
 
     @error_handler
-    def chunking(self, content: str, path: str, seps: list[str], kind: FileKind):
+    def chunk(self, content: str, path: str, seps: list[str], kind: FileKind):
         pieces = self.text_splatter(content, seps)
         window: list[str] = []
         chunks: list[Chunk] = []
@@ -181,26 +157,55 @@ class Chunker:
                 )
         return chunks
 
+    def save(self, directory: str):
+        path = Path(directory)
+        temp = path.with_name(path.name + ".tmp")
+        if not temp.exists():
+            temp.mkdir(parents=True, exist_ok=True)
+        with open(temp, "w", encoding="utf-8") as file:
+            file.write("\n".join([chunk.model_dump_json() for chunk in chunks]))
+        temp.rename(path)
+
+    @error_handler
+    def load(self, directory: str) -> list[Chunk]:
+        path = Path(directory)
+        if not path.is_file():
+            raise ValueError(f"Chunks file not found: {path}")
+        chunks: list[Chunk] = []
+        with open(path, encoding="utf-8", newline="") as file:
+            for i, line in enumerate(file, start=1):
+                if not line.strip():
+                    continue
+                try:
+                    chunks.append(Chunk.model_validate_json(line))
+                except Exception as e:
+                    raise ValueError(f"Failed to parse chunk at line {i}: {e}")
+        return chunks
+
 
 # done
+
+
 @error_handler
 def tokenize(s: str) -> list[str]:
     return re.findall(regex, s.lower())
 
 
+_chunk = Chunker()
+
+
 # done
 @error_handler
 def build():
-    founds: dict[FileKind, list[Path]] = scanner(CORPUS_PREFIX)
+    founds: dict[FileKind, list[Path]] = scanner.scan()
     chunks: list[Chunk] = []
     for kind, paths in founds.items():
         for path in paths:
             chunks.extend(
-                chunking(
+                _chunk.chunk(
                     read_file(path),
                     path.as_posix(),
                     ["\n\n", "\n", " ", ""],
-                    2000,
                     kind,
                 )
             )
@@ -226,21 +231,6 @@ def load() -> tuple[BM25, int]:
 
 
 # done
-@error_handler
-def load_chunks():
-    path = Path(to_save / CHUNKS_FILENAME)
-    if not path.is_file():
-        raise ValueError(f"Chunks file not found: {path}")
-    chunks: list[Chunk] = []
-    with open(path, encoding="utf-8", newline="") as file:
-        for i, line in enumerate(file, start=1):
-            if not line.strip():
-                continue
-            try:
-                chunks.append(Chunk.model_validate_json(line))
-            except Exception as e:
-                raise ValueError(f"Failed to parse chunk at line {i}: {e}")
-    return chunks
 
 
 # done
@@ -259,7 +249,6 @@ def search(query: str, chunks: list[Chunk], k: int = 10):
 
 
 # *? start class bm25---------------------------------------------------------------------
-# done
 class Bm25:
     def __init__(self, chunks: list[Chunk], index: dict[str, dict[int, int]]) -> None:
         self.b = 0.75

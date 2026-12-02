@@ -9,8 +9,8 @@ SUFFIX_DEFAULT = {
 
 
 class Scanner:
-    def __init__(self, root: Path):
-        self._root = root
+    def __init__(self, root: str):
+        self._root = Path(root)
 
     def scan(self) -> dict[FileKind, list[Path]]:
         if not self._root.is_dir():
