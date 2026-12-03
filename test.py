@@ -461,7 +461,6 @@ print(f"{time.perf_counter() - start:.4f}s")
 
 
 if __name__ == "__main__":
-
     Fire(Cli(evaluator, chunks))
     exit()
     paths = {
