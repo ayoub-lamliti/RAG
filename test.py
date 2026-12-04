@@ -1,9 +1,7 @@
 from pathlib import Path
-from pprint import pp
 from typing import Callable
-from functools import wraps
-import sys
 import json
+
 from rag.model import (
     Chunk,
     FileKind,
@@ -15,19 +13,13 @@ from rag.constants import (
     CHUNKS_FILENAME,
     CORPUS_PREFIX,
     DEFAULT_INDEX_DIR,
-    BM25_DIRNAME,
     INDEX_FILENAME,
 )
-import shutil
-from bm25s import BM25
-import re
 from math import log
-import time
 
 from tqdm import tqdm
-from time import sleep
 from rag.scanner import Scanner
-from rag.utils import error_handler, read_file
+from rag.utils import error_handler, read_file, load_model
 from rag.tokenizer import CodeTokenizer
 from fire import Fire
 
@@ -40,31 +32,13 @@ SUFFIX_DEFAULT = {
 to_save: Path = Path(DEFAULT_INDEX_DIR)
 threshold: float = 0.05
 regex = r"[a-z0-9]+"
-
-# print(Path(DEFAULT_INDEX_DIR).exists())
-
-
-# for i in tqdm(range(5)):
-#     sleep(2)
-
-#     print(f"Error {i}")
-
-# path = Path("dd/da/dc/file.json")
-# p = path.with_name(path.name + ".tmp")
-# p.parent.mkdir(parents=True, exist_ok=True)
-# with open(p, "w") as f:
-#     f.write("hellod")
-# p.rename(path)
-# exit()
-
-
-# done
+tokenizer = CodeTokenizer()
 
 
 # *? start class chunker---------------------------------------------------------------------
 class Chunker:
-    def __init__(self, chunk_size: int = 2000):
-        self.chunk_size: int = chunk_size
+    def __init__(self):
+        self.chunk_size: int = 2000
         self.chunks: list[Chunk] = []
 
         self._splatter: dict[FileKind, Callable[[str, str], list[Chunk]]] = {
@@ -72,7 +46,13 @@ class Chunker:
             FileKind.PYTHON: self.pythonCodeTextSplitter,
         }
 
-    def chunk(self, content: str, path: str, kind: FileKind) -> list[Chunk]:
+    @error_handler
+    def chunk(
+        self, content: str, path: str, kind: FileKind, chunk_size: int = 2000
+    ) -> list[Chunk]:
+        if chunk_size <= 0:
+            raise ValueError("chunk_size must be a positive integer")
+        self.chunk_size = chunk_size
         splatter = self._splatter.get(kind)
         self.chunks = []
         if not splatter:
@@ -188,13 +168,13 @@ class Chunker:
         return self.chunks
 
     @error_handler
-    def save(self, directory: str):
+    def save(self, directory: str, chunks: list[Chunk]):
         path = Path(directory)
         temp = path.with_name(path.name + ".tmp")
         if not temp.exists():
-            temp.mkdir(parents=True, exist_ok=True)
+            temp.parent.mkdir(parents=True, exist_ok=True)
         with open(temp, "w", encoding="utf-8") as file:
-            file.write("\n".join([chunk.model_dump_json() for chunk in self.chunks]))
+            file.write("\n".join([chunk.model_dump_json() for chunk in chunks]))
         temp.rename(path)
 
     @error_handler
@@ -211,6 +191,8 @@ class Chunker:
                     chunks.append(Chunk.model_validate_json(line))
                 except Exception as e:
                     raise ValueError(f"Failed to parse chunk at line {i}: {e}")
+        if not chunks:
+            raise ValueError(f"No chunks found in file: {path}")
         return chunks
 
 
@@ -269,6 +251,8 @@ class Bm25:
 # *? start class indexer-------------------------------------------------------------------
 class Indexer:
     def __init__(self, chunks: list[Chunk]) -> None:
+        if chunks is None:
+            raise ValueError("Chunks are not loaded")
         self.chunks: list[Chunk] = chunks
         self.index: dict[str, dict[int, int]] = {}
 
@@ -276,12 +260,14 @@ class Indexer:
     def indexing(self):
         if self.chunks is None:
             raise ValueError("Chunks are not loaded")
-        for i, chunk in enumerate(self.chunks):
-            words = tokenizer.tokenize(chunk.text)
-            for word in words:
-                if self.index.get(word) is None:
-                    self.index[word] = {}
-                self.index[word][i] = self.index[word].get(i, 0) + 1
+        with tqdm(self.chunks, desc="Indexing") as bar:
+            for i, chunk in enumerate(bar):
+                words = tokenizer.tokenize(chunk.text)
+                for word in words:
+                    if self.index.get(word) is None:
+                        self.index[word] = {}
+                    self.index[word][i] = self.index[word].get(i, 0) + 1
+                bar.update(1)
 
     @error_handler
     def load(self, directory: str):
@@ -290,6 +276,8 @@ class Indexer:
             for line in file:
                 for k, v in json.loads(line).items():
                     self.index[k] = {int(i): int(n) for i, n in v.items()}
+        if not self.index:
+            raise ValueError(f"Index is empty in file: {directory}")
 
     @error_handler
     def save(self, directory: str):
@@ -298,7 +286,7 @@ class Indexer:
         path = Path(directory)
         temp = path.with_name(path.name + ".tmp")
         if not temp.exists():
-            temp.mkdir(parents=True, exist_ok=True)
+            temp.parent.mkdir(parents=True, exist_ok=True)
         with open(temp, "w", encoding="utf-8") as file:
             file.write("\n".join([json.dumps({w: l}) for w, l in self.index.items()]))
         temp.rename(path)
@@ -366,7 +354,7 @@ class Evaluator:
         ]
 
     def recall_at_k(
-        self, correction: dict[str, list[MinimalSource]]
+        self, correction: dict[str, list[MinimalSource]], chunks: list[Chunk]
     ) -> dict[int, float]:
         ks: dict[int, float] = {k: 0 for k in [1, 3, 5, 10]}
         for q, ls in correction.items():
@@ -376,50 +364,43 @@ class Evaluator:
                 ks[k] += self.question_recall(result, ls, k)
         return {k: s / len(correction) for k, s in ks.items()}
 
-    def ev(self, path):
+    def ev(self, path, chunks: list[Chunk]):
         correction: dict[str, list[MinimalSource]] = {}
         with open(path) as file:
             for l in RagDataset.model_validate_json(file.read()).rag_questions:
                 if isinstance(l, AnsweredQuestion):
                     correction[l.question] = l.sources
 
-        for k, v in self.recall_at_k(correction).items():
+        for k, v in self.recall_at_k(correction, chunks).items():
             print(f"k@{k}: {v:.3f} {v:.1%}%")
 
 
 # *? end class retrever---------------------------------------------------------------------
 
 
-#! start init instance here
-scanner = Scanner(CORPUS_PREFIX)
-tokenizer = CodeTokenizer()
-_chunker = Chunker()
-chunks = _chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
-indexer = Indexer(chunks)
-indexer.indexing()
-bm25 = Bm25(chunks, indexer.index)
-evaluator = Evaluator(bm25)
-#! end init instance here
-
-
 # *? start class Cli-------------------------------------------------------------------
-
-
 class Cli:
-    def __init__(self, evaluator: Evaluator, chunks: list[Chunk]) -> None:
-        self.evaluator: Evaluator = evaluator
-        self.chunks = chunks
+    def __init__(self) -> None:
+        self.chunker: Chunker = Chunker()
+        self.chunks: list[Chunk] = []
 
     @error_handler
-    def search(self, query: str, k: int = 10):
+    def search(self, query: str | None = None, k: int = 10):
+        indexer = Indexer(self.chunks)
+        indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
+        bm25 = Bm25(self.chunks, indexer.index)
+        evaluator: Evaluator = Evaluator(bm25)
+        self.chunks = (
+            self.chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
+            if not self.chunks
+            else self.chunks
+        )
         if k <= 0:
             raise ValueError("k must be a positive integer")
         if not query:
             raise ValueError("query must be a non-empty string")
         query_tokens = tokenizer.tokenize(query)
-        result: list[MinimalSource] = self.evaluator.retrieve(
-            query_tokens, self.chunks, k
-        )
+        result: list[MinimalSource] = evaluator.retrieve(query_tokens, self.chunks, k)
         return "\n".join(
             [
                 f"{r.file_path} [{r.first_character_index}:{r.last_character_index}]"
@@ -427,51 +408,38 @@ class Cli:
             ]
         )
 
+    @error_handler
+    def index(self, max_chunk_size: int = 2000):
+        scanner = Scanner(CORPUS_PREFIX)
+        founds: dict[FileKind, list[Path]] = scanner.scan()
+        total = sum(len(l) for l in founds.values())
+
+        with tqdm(total=total, desc="Chunking") as bar:
+            for kind, paths in founds.items():
+                for path in paths:
+                    self.chunks.extend(
+                        self.chunker.chunk(
+                            read_file(path),
+                            path.as_posix(),
+                            kind,
+                            max_chunk_size,
+                        )
+                    )
+                    bar.update(1)
+        self.chunker.save(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}", self.chunks)
+        indexer = Indexer(self.chunks)
+        indexer.indexing()
+        indexer.save(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
+        print("Ingestion complete! Indices saved under data/processed/")
+
+    @error_handler
+    def search_dataset(self, dataset_path: str, k: int, save_directory: str):
+        questions = load_model(dataset_path, RagDataset)
+        for question in questions:
+            ...
 
 # *? end class Cli---------------------------------------------------------------------
 
 
-# done
-@error_handler
-def build():
-    founds: dict[FileKind, list[Path]] = scanner.scan()
-    chunks: list[Chunk] = []
-    for kind, paths in founds.items():
-        for path in paths:
-            chunks.extend(
-                _chunker.chunk(
-                    read_file(path),
-                    path.as_posix(),
-                    kind,
-                )
-            )
-    if to_save.exists():
-        shutil.rmtree(DEFAULT_INDEX_DIR)
-    to_save.mkdir(parents=True)
-    with open(to_save / CHUNKS_FILENAME, "w", encoding="utf-8") as file:
-        file.write("\n".join([chunk.model_dump_json() for chunk in chunks]))
-
-    with open(to_save / INDEX_FILENAME, "w", encoding="utf-8") as file:
-        file.write("\n".join([json.dumps({w: l}) for w, l in indexer.index.items()]))
-
-
-start = time.perf_counter()
-build()
-print(f"{time.perf_counter() - start:.4f}s")
-
-
 if __name__ == "__main__":
-    Fire(Cli(evaluator, chunks))
-    exit()
-    paths = {
-        "code": "data/datasets_public/public/AnsweredQuestions/dataset_code_public.json",
-        "docs": "data/datasets_public/public/AnsweredQuestions/dataset_docs_public.json",
-    }
-
-    for name, path in paths.items():
-        print("\t", "#" * 9)
-        print("\t", "#", name.upper(), "#")
-        print("\t", "#" * 7)
-        start = time.perf_counter()
-        evaluator.ev(path)
-        print(f"{time.perf_counter() - start:.4f}s")
+    Fire(Cli)

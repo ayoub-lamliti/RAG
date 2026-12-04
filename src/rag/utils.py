@@ -2,6 +2,7 @@ from functools import wraps
 from typing import Callable
 import sys
 from pathlib import Path
+from pydantic import BaseModel, ValidationError
 
 
 def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
@@ -10,12 +11,29 @@ def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
         try:
             return func(*args, **kargs)
         except Exception as e:
-            print(f"Error: location -> {func.__name__} =>", e, file=sys.stderr)
+            print(
+                f"Error => (Function/Method): {func.__name__}, Class: {func.__qualname__.split(".")[0]} =>",
+                e,
+                file=sys.stderr,
+            )
             sys.exit(1)
 
     return wrapper
+
 
 @error_handler
 def read_file(path: Path):
     return path.read_text(encoding="utf-8", newline="")
 
+
+@error_handler
+def load_model[T: BaseModel](path: str, model: type[T]) -> T:
+    _path = Path(path)
+    if not _path.is_file():
+        raise ValueError(f"File not found: {path}")
+    try:
+        return model.model_validate_json(_path.read_text(encoding="utf-8"))
+    except ValidationError as e:
+        raise ValueError(
+            f"Failed to validate model from file: {path}. Error: {e.errors()[0]['msg']}"
+        ) from e
