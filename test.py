@@ -8,6 +8,9 @@ from rag.model import (
     RagDataset,
     MinimalSource,
     AnsweredQuestion,
+    UnansweredQuestion,
+    StudentSearchResults,
+    MinimalSearchResults
 )
 from rag.constants import (
     CHUNKS_FILENAME,
@@ -436,8 +439,17 @@ class Cli:
     @error_handler
     def search_dataset(self, dataset_path: str, k: int, save_directory: str):
         questions = load_model(dataset_path, RagDataset)
-        for question in questions:
-            ...
+        answered_question = [
+            q for q in questions.rag_questions if isinstance(q, UnansweredQuestion)
+        ]
+        result = [
+            MinimalSearchResults(
+                question_id = q.question_id,
+                question = q.question,
+                retrieved_sources = 
+            )
+            q for q in answered_question
+        ] 
 
 
 # *? end class Cli---------------------------------------------------------------------
