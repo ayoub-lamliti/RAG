@@ -171,14 +171,15 @@ class Chunker:
     def save(self, directory: str, chunks: list[Chunk]):
         path = Path(directory)
         temp = path.with_name(path.name + ".tmp")
-        if not temp.exists():
-            temp.parent.mkdir(parents=True, exist_ok=True)
+        temp.parent.mkdir(parents=True, exist_ok=True)
         with open(temp, "w", encoding="utf-8") as file:
             file.write("\n".join([chunk.model_dump_json() for chunk in chunks]))
+        path.unlink(missing_ok=True)
         temp.rename(path)
 
     @error_handler
-    def load(self, directory: str) -> list[Chunk]:
+    @staticmethod
+    def load(directory: str) -> list[Chunk]:
         path = Path(directory)
         if not path.is_file():
             raise ValueError(f"Chunks file not found: {path}")
@@ -250,7 +251,7 @@ class Bm25:
 
 # *? start class indexer-------------------------------------------------------------------
 class Indexer:
-    def __init__(self, chunks: list[Chunk]) -> None:
+    def __init__(self, chunks: list[Chunk] = []) -> None:
         if chunks is None:
             raise ValueError("Chunks are not loaded")
         self.chunks: list[Chunk] = chunks
@@ -270,25 +271,33 @@ class Indexer:
                 bar.update(1)
 
     @error_handler
-    def load(self, directory: str):
-        self.index = {}
+    @staticmethod
+    def load(directory: str) -> dict[str, dict[int, int]]:
+        if not Path(directory).is_file():
+            raise ValueError(
+                f"Index file not found: {directory} you need to run the index command first"
+            )
+        index: dict[str, dict[int, int]] = {}
         with open(directory, encoding="utf-8") as file:
             for line in file:
                 for k, v in json.loads(line).items():
-                    self.index[k] = {int(i): int(n) for i, n in v.items()}
-        if not self.index:
+                    index[k] = {int(i): int(n) for i, n in v.items()}
+        if not index:
             raise ValueError(f"Index is empty in file: {directory}")
+        return index
 
     @error_handler
     def save(self, directory: str):
         if self.index is None:
-            raise ValueError("Index is not built")
+            raise ValueError(
+                "Index is not built you need to run the index command first"
+            )
         path = Path(directory)
         temp = path.with_name(path.name + ".tmp")
-        if not temp.exists():
-            temp.parent.mkdir(parents=True, exist_ok=True)
+        temp.parent.mkdir(parents=True, exist_ok=True)
         with open(temp, "w", encoding="utf-8") as file:
             file.write("\n".join([json.dumps({w: l}) for w, l in self.index.items()]))
+        path.unlink(missing_ok=True)
         temp.rename(path)
 
 
@@ -380,27 +389,18 @@ class Evaluator:
 
 # *? start class Cli-------------------------------------------------------------------
 class Cli:
-    def __init__(self) -> None:
-        self.chunker: Chunker = Chunker()
-        self.chunks: list[Chunk] = []
-
     @error_handler
     def search(self, query: str | None = None, k: int = 10):
-        indexer = Indexer(self.chunks)
-        indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
-        bm25 = Bm25(self.chunks, indexer.index)
+        index = Indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
+        chunks = Chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
+        bm25 = Bm25(chunks, index)
         evaluator: Evaluator = Evaluator(bm25)
-        self.chunks = (
-            self.chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
-            if not self.chunks
-            else self.chunks
-        )
         if k <= 0:
             raise ValueError("k must be a positive integer")
         if not query:
             raise ValueError("query must be a non-empty string")
         query_tokens = tokenizer.tokenize(query)
-        result: list[MinimalSource] = evaluator.retrieve(query_tokens, self.chunks, k)
+        result: list[MinimalSource] = evaluator.retrieve(query_tokens, chunks, k)
         return "\n".join(
             [
                 f"{r.file_path} [{r.first_character_index}:{r.last_character_index}]"
@@ -412,13 +412,14 @@ class Cli:
     def index(self, max_chunk_size: int = 2000):
         scanner = Scanner(CORPUS_PREFIX)
         founds: dict[FileKind, list[Path]] = scanner.scan()
-        total = sum(len(l) for l in founds.values())
-
+        total = sum(len(paths) for paths in founds.values())
+        chunker = Chunker()
+        chunks: list[Chunk] = []
         with tqdm(total=total, desc="Chunking") as bar:
             for kind, paths in founds.items():
                 for path in paths:
-                    self.chunks.extend(
-                        self.chunker.chunk(
+                    chunks.extend(
+                        chunker.chunk(
                             read_file(path),
                             path.as_posix(),
                             kind,
@@ -426,8 +427,8 @@ class Cli:
                         )
                     )
                     bar.update(1)
-        self.chunker.save(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}", self.chunks)
-        indexer = Indexer(self.chunks)
+        chunker.save(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}", chunks)
+        indexer = Indexer(chunks)
         indexer.indexing()
         indexer.save(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
         print("Ingestion complete! Indices saved under data/processed/")
@@ -437,6 +438,7 @@ class Cli:
         questions = load_model(dataset_path, RagDataset)
         for question in questions:
             ...
+
 
 # *? end class Cli---------------------------------------------------------------------
 
