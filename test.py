@@ -10,7 +10,7 @@ from rag.model import (
     AnsweredQuestion,
     UnansweredQuestion,
     StudentSearchResults,
-    MinimalSearchResults
+    MinimalSearchResults,
 )
 from rag.constants import (
     CHUNKS_FILENAME,
@@ -438,18 +438,30 @@ class Cli:
 
     @error_handler
     def search_dataset(self, dataset_path: str, k: int, save_directory: str):
+        index = Indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
+        chunks = Chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
+        bm25 = Bm25(chunks, index)
+        evaluator: Evaluator = Evaluator(bm25)
         questions = load_model(dataset_path, RagDataset)
         answered_question = [
             q for q in questions.rag_questions if isinstance(q, UnansweredQuestion)
         ]
-        result = [
+        items = [
             MinimalSearchResults(
-                question_id = q.question_id,
-                question = q.question,
-                retrieved_sources = 
+                question_id=q.question_id,
+                question=q.question,
+                retrieved_sources=evaluator.retrieve(
+                    tokenizer.tokenize(q.question), chunks, k
+                ),
             )
-            q for q in answered_question
-        ] 
+            for q in answered_question
+        ]
+        result = StudentSearchResults(search_results=items, k=k)
+        path_to_save = Path(save_directory, Path(dataset_path).name)
+        path_to_save.unlink(missing_ok=True)
+        path_to_save.parent.mkdir(parents=True, exist_ok=True)
+        path_to_save.write_text(result.model_dump_json(indent=4), encoding="utf-8")
+        print("Saved student_search_results to", save_directory)
 
 
 # *? end class Cli---------------------------------------------------------------------
