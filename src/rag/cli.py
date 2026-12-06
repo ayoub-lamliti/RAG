@@ -15,6 +15,7 @@ from rag.scanner import Scanner
 from rag.indexer import Indexer
 from rag.utils import error_handler, tokenize, read_file, load_model
 from rag.evaluator import Evaluator
+from rag.retriever import Retriever
 from rag.model import (
     Chunk,
     MinimalSource,
@@ -33,13 +34,13 @@ class Cli:
         index = Indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
         chunks = Chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
         bm25 = Bm25(chunks, index)
-        evaluator: Evaluator = Evaluator(bm25)
+        retriever: Retriever = Retriever(bm25)
         if k <= 0:
             raise ValueError("k must be a positive integer")
         if not query:
             raise ValueError("query must be a non-empty string")
         query_tokens = tokenize(query)
-        result: list[MinimalSource] = evaluator.retrieve(query_tokens, chunks, k)
+        result: list[MinimalSource] = retriever.retrieve(query_tokens, chunks, k)
         return "\n".join(
             [
                 f"{r.file_path} [{r.first_character_index}:{r.last_character_index}]"
@@ -79,7 +80,7 @@ class Cli:
         index = Indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
         chunks = Chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
         bm25 = Bm25(chunks, index)
-        evaluator: Evaluator = Evaluator(bm25)
+        retriever: Retriever = Retriever(bm25)
         questions = load_model(dataset_path, RagDataset)
         unanswered_question = [
             q for q in questions.rag_questions if isinstance(q, UnansweredQuestion)
@@ -88,7 +89,7 @@ class Cli:
             MinimalSearchResults(
                 question_id=q.question_id,
                 question=q.question,
-                retrieved_sources=evaluator.retrieve(tokenize(q.question), chunks, k),
+                retrieved_sources=retriever.retrieve(tokenize(q.question), chunks, k),
             )
             for q in unanswered_question
         ]

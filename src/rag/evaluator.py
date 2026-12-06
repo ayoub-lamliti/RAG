@@ -13,8 +13,7 @@ from rag.utils import error_handler
 
 
 class Evaluator:
-    def __init__(self, bm25: Bm25 | None = None) -> None:
-        self._bm25: Bm25 | None = bm25
+    def __init__(self) -> None:
         self.threshold: float = 0.05
 
     @staticmethod
@@ -50,26 +49,7 @@ class Evaluator:
             1 for c in correct if any(self.is_hit(c, r) for r in result[:k])
         ) / len(correct)
 
-    @error_handler
-    def retrieve(
-        self,
-        query_tokens: list[str],
-        chunks: list[Chunk],
-        k: int = 10,
-    ) -> list[MinimalSource]:
-        if self._bm25 is None:
-            raise ValueError("BM25 index is not initialized")
-        buffer = self._bm25.bm25(query_tokens)
-        k = min(len(buffer), k)
-        result = sorted(buffer.items(), key=lambda item: -item[1])[:k]
-        return [
-            MinimalSource(
-                file_path=chunks[id].file_path,
-                first_character_index=chunks[id].start,
-                last_character_index=chunks[id].end,
-            )
-            for id, _ in result
-        ]
+    
 
     def recall_at_k(
         self, result: StudentSearchResults, correct: RagDataset, ks: Sequence[int]
