@@ -1,45 +1,53 @@
 from math import log
 
+from rag.model import Chunk
+from rag.utils import error_handler, tokenize
+
 
 class Bm25:
     def __init__(
-            self,
-            chunk
-    ) -> None: ...
+        self,
+        chunks: list[Chunk],
+        index: dict[str, dict[int, int]],
+    ) -> None:
+        self.b = 0.75
+        self.k1 = 1.5
+        self.chunks: list[tuple[list[str], int]] = [
+            (tokenize(c.text), len(c.text)) for c in chunks
+        ]
+        self.index: dict[str, dict[int, int]] = index
+        self.avg = sum(l for _, l in self.chunks) / len(chunks)
+        self.total = len(chunks)
+
+    @error_handler
     def tf(
         self,
         q: str,
-        index: dict[str, dict[int, int]],
         length_chunk: int,
-        avg: float,
         index_chunk: int,
     ):
-        b = 0.75
-        k = 1.6
 
-        frequency: int = index.get(q, {}).get(index_chunk, 0)
-        normalization = (1 - b) + b * (length_chunk / avg)
-        return (frequency * (k + 1)) / (frequency + k * normalization)
+        frequency: int = self.index.get(q, {}).get(index_chunk, 0)
+        normalization = (1 - self.b) + self.b * (length_chunk / self.avg)
+        return (frequency * (self.k1 + 1)) / (frequency + self.k1 * normalization)
 
+    @error_handler
     def idf(
         self,
         q: str,
-        index: dict[str, dict[int, int]],
-        total: int,
     ):
-        n = len(index.get(q, {}))
-        return log(1 + ((total - n + 0.5) / (n + 0.5)))
+        n = len(self.index.get(q, {}))
+        return log(1 + ((self.total - n + 0.5) / (n + 0.5)))
 
+    @error_handler
     def bm25(
-        q: str,
-        index: dict[str, dict[int, int]],
-        avg: float,
-        total: int,
-        chunks: list[Chunk],
-        buffer: dict[int, float],
-    ):
-
-        for i, c in enumerate(chunks):
-            if buffer.get(i) is None:
-                buffer[i] = 0
-            buffer[i] += tf(q, index, c.text, avg, i) * idf(q, index, total)
+        self,
+        query_tokens: list[str],
+    ) -> dict[int, float]:
+        buffer: dict[int, float] = {}
+        for q in query_tokens:
+            for i, (_, l) in enumerate(self.chunks):
+                if buffer.get(i) is None:
+                    buffer[i] = 0
+                buffer[i] += self.tf(q, l, i) * self.idf(q)
+        return buffer

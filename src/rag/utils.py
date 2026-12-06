@@ -1,4 +1,5 @@
 from functools import wraps
+import re
 from typing import Callable
 import sys
 from pathlib import Path
@@ -37,3 +38,8 @@ def load_model[T: BaseModel](path: str, model: type[T]) -> T:
         raise ValueError(
             f"Failed to validate model from file: {path}. Error: {e.errors()[0]['msg']}"
         ) from e
+
+
+@error_handler
+def tokenize(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())

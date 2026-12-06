@@ -1,0 +1,123 @@
+from pathlib import Path
+from tqdm import tqdm
+
+from rag.bm25 import Bm25
+from rag.chunker import Chunker
+from rag.constants import (
+    CHUNKS_FILENAME,
+    DEFAULT_INDEX_DIR,
+    INDEX_FILENAME,
+    CORPUS_PREFIX,
+    GREEN,
+    RESET,
+)
+from rag.scanner import Scanner
+from rag.indexer import Indexer
+from rag.utils import error_handler, tokenize, read_file, load_model
+from rag.evaluator import Evaluator
+from rag.model import (
+    Chunk,
+    MinimalSource,
+    StudentSearchResults,
+    RagDataset,
+    UnansweredQuestion,
+    MinimalSearchResults,
+    FileKind,
+)
+
+
+class Cli:
+    @staticmethod
+    @error_handler
+    def search(query: str | None = None, k: int = 10):
+        index = Indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
+        chunks = Chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
+        bm25 = Bm25(chunks, index)
+        evaluator: Evaluator = Evaluator(bm25)
+        if k <= 0:
+            raise ValueError("k must be a positive integer")
+        if not query:
+            raise ValueError("query must be a non-empty string")
+        query_tokens = tokenize(query)
+        result: list[MinimalSource] = evaluator.retrieve(query_tokens, chunks, k)
+        return "\n".join(
+            [
+                f"{r.file_path} [{r.first_character_index}:{r.last_character_index}]"
+                for r in result
+            ]
+        )
+
+    @staticmethod
+    @error_handler
+    def index(max_chunk_size: int = 2000):
+        scanner = Scanner(CORPUS_PREFIX)
+        founds: dict[FileKind, list[Path]] = scanner.scan()
+        total = sum(len(paths) for paths in founds.values())
+        chunker = Chunker()
+        chunks: list[Chunk] = []
+        with tqdm(total=total, desc="Chunking") as bar:
+            for kind, paths in founds.items():
+                for path in paths:
+                    chunks.extend(
+                        chunker.chunk(
+                            read_file(path),
+                            path.as_posix(),
+                            kind,
+                            max_chunk_size,
+                        )
+                    )
+                    bar.update(1)
+        chunker.save(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}", chunks)
+        indexer = Indexer(chunks)
+        indexer.indexing()
+        indexer.save(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
+        print("Ingestion complete! Indices saved under data/processed/")
+
+    @staticmethod
+    @error_handler
+    def search_dataset(dataset_path: str, k: int, save_directory: str):
+        index = Indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
+        chunks = Chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
+        bm25 = Bm25(chunks, index)
+        evaluator: Evaluator = Evaluator(bm25)
+        questions = load_model(dataset_path, RagDataset)
+        unanswered_question = [
+            q for q in questions.rag_questions if isinstance(q, UnansweredQuestion)
+        ]
+        items = [
+            MinimalSearchResults(
+                question_id=q.question_id,
+                question=q.question,
+                retrieved_sources=evaluator.retrieve(tokenize(q.question), chunks, k),
+            )
+            for q in unanswered_question
+        ]
+        result = StudentSearchResults(search_results=items, k=k)
+        path_to_save = Path(save_directory, Path(dataset_path).name)
+        path_to_save.unlink(missing_ok=True)
+        path_to_save.parent.mkdir(parents=True, exist_ok=True)
+        path_to_save.write_text(result.model_dump_json(indent=4), encoding="utf-8")
+        print("Saved student_search_results to", save_directory)
+
+    @staticmethod
+    @error_handler
+    def evaluate(student_search_results_path: str, dataset_path: str):
+        results = load_model(student_search_results_path, StudentSearchResults)
+        truth = load_model(dataset_path, RagDataset)
+        evaluator: Evaluator = Evaluator()
+        ks = [k for k in (1, 3, 5, 10) if k <= results.k] or [results.k]
+        scores = evaluator.recall_at_k(results, truth, ks)
+        answered = len(truth.rag_questions)
+        found = len(results.search_results)
+        print(f"Total number of questions: {answered}")
+        if answered - found:
+            print(
+                f"Warning: {answered - found} questions are missing "
+                "from the results (counted as 0)"
+            )
+        else:
+            print("Total number of questions found: ", found)
+        print("\nEvaluation Results:\n")
+        print(f"Questions evaluated: {found}")
+        for k, score in scores.items():
+            print(f"{GREEN} => Recall@{k}:{RESET} {score:.3f} ({score:.1%})")
