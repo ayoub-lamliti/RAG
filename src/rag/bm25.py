@@ -13,7 +13,7 @@ class Bm25:
         self.b = 0.75
         self.k1 = 1.5
         self.chunks: list[tuple[list[str], int]] = [
-            (tokenize(c.text), len(c.text)) for c in chunks
+            (ls := tokenize(c.text), len(ls)) for c in chunks
         ]
         self.index: dict[str, dict[int, int]] = index
         self.avg = sum(l for _, l in self.chunks) / len(chunks)
@@ -46,6 +46,8 @@ class Bm25:
     ) -> dict[int, float]:
         buffer: dict[int, float] = {}
         for q in query_tokens:
+            if q not in self.index:
+                continue
             for i, (_, l) in enumerate(self.chunks):
                 if buffer.get(i) is None:
                     buffer[i] = 0

@@ -12,7 +12,7 @@ class Chunker:
     def __init__(self):
         self.chunk_size: int = 2000
         self.chunks: list[Chunk] = []
-
+        self.overlap: int = self.chunk_size // 20
         self._splatter: dict[FileKind, Callable[[str, str], list[Chunk]]] = {
             FileKind.MARKDOWN: self.markdownTextSplitter,
             FileKind.PYTHON: self.pythonCodeTextSplitter,
@@ -29,25 +29,17 @@ class Chunker:
         self.chunks = []
         if not splatter:
             raise ValueError(f"Unsupported file kind: {kind}")
-        result: list[Chunk] = splatter(content, path)
-        for doc in result:
-            if doc.start < 0 or content[doc.start : doc.end] != doc.text:
-                print(content[doc.start : doc.end])
-                print("#" * 100)
-                print(doc.text)
-                raise ValueError(f"Offset mismatch in {path} at index {doc.start}")
-            if len(doc.text) > self.chunk_size:
-                raise ValueError(f"Oversized chunk in {path}: {len(doc.text)} chars")
-        return result
+        return splatter(content, path)
 
     @error_handler
     def text_splatter(self, content: str, seps: list[str]) -> list[str]:
         if len(content) < self.chunk_size:
             return [content]
         if not seps or seps[0] == "":
-            return [content[: self.chunk_size]] + self.text_splatter(
-                content[: self.chunk_size], seps
-            )
+            pieces: list[str] = []
+            for i in range(0, len(content), self.chunk_size):
+                pieces.append(content[i : i + self.chunk_size])
+            return pieces
 
         pieces = content.split(seps[0])
         if seps[0] in ["\nclass", "\ndef", "\n\ndef"]:
@@ -71,7 +63,7 @@ class Chunker:
 
         start_index: int = 0
         curr_len: int = 0
-        overlap: int = self.chunk_size // 20
+
         for piece in pieces:
             if not piece:
                 continue
@@ -96,7 +88,7 @@ class Chunker:
                         f"Chunk text does not match original content: {content[start_index:end]} != {text}"
                     )
                 while window and (
-                    curr_len > overlap or len(piece) + curr_len > self.chunk_size
+                    curr_len > self.overlap or len(piece) + curr_len > self.chunk_size
                 ):
                     r = window.pop(0)
                     curr_len -= len(r)

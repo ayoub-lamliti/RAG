@@ -2,6 +2,7 @@ from pathlib import Path
 from tqdm.asyncio import tqdm
 
 from rag.model import Chunk
+from rag.bm25 import Bm25
 from rag.utils import error_handler, tokenize
 import json
 
