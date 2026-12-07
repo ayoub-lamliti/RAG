@@ -1,6 +1,4 @@
-from rag.bm25 import Bm25
 from rag.model import (
-    Chunk,
     MinimalSource,
     StudentSearchResults,
     RagDataset,
