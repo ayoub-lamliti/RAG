@@ -133,3 +133,14 @@ class Cli:
         print(f"Questions evaluated: {found}")
         for k, score in scores.items():
             print(f"{GREEN} => Recall@{k}:{RESET} {score:.3f} ({score:.1%})")
+
+    @staticmethod
+    @error_handler
+    def answer(query: str, k: int):
+        ...
+        
+        
+    @staticmethod
+    @error_handler
+    def answer_dataset(student_search_results_path: str, save_directory: str):
+        ...
