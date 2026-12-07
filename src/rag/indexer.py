@@ -1,8 +1,7 @@
 from pathlib import Path
-from tqdm.asyncio import tqdm
+from tqdm import tqdm
 
 from rag.model import Chunk
-from rag.bm25 import Bm25
 from rag.utils import error_handler, tokenize
 import json
 
@@ -18,14 +17,12 @@ class Indexer:
     def indexing(self):
         if self.chunks is None:
             raise ValueError("Chunks are not loaded")
-        with tqdm(self.chunks, desc="Indexing") as bar:
-            for i, chunk in enumerate(bar):
-                words = tokenize(chunk.text)
-                for word in words:
-                    if self.index.get(word) is None:
-                        self.index[word] = {}
-                    self.index[word][i] = self.index[word].get(i, 0) + 1
-                bar.update(1)
+        for i, chunk in enumerate(tqdm(self.chunks, desc="Indexing", colour="green")):
+            words = tokenize(chunk.text)
+            for word in words:
+                if self.index.get(word) is None:
+                    self.index[word] = {}
+                self.index[word][i] = self.index[word].get(i, 0) + 1
 
     @staticmethod
     @error_handler

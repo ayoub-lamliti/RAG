@@ -4,6 +4,7 @@ from typing import Callable
 import sys
 from pathlib import Path
 from pydantic import BaseModel, ValidationError
+from rag.constants import RED, RESET
 
 
 def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
@@ -13,7 +14,7 @@ def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
             return func(*args, **kargs)
         except Exception as e:
             print(
-                f"Error => (Function/Method): {func.__name__}, Class: {func.__qualname__.split(".")[0]} =>",
+                f"{RED}Error{RESET}: {func.__name__}(Function/Method), {func.__qualname__.split('.')[0]}(Function/Class):\n\t=>",
                 e,
                 file=sys.stderr,
             )

@@ -1,5 +1,7 @@
 from math import log
 
+from tqdm import tqdm
+
 from rag.model import Chunk
 from rag.utils import error_handler, tokenize
 
@@ -43,9 +45,11 @@ class Bm25:
     def bm25(
         self,
         query_tokens: list[str],
+        default_desc: str = "Calculating BM25 scores",
+        disable: bool = False,
     ) -> dict[int, float]:
         buffer: dict[int, float] = {}
-        for q in query_tokens:
+        for q in tqdm(query_tokens, desc=default_desc, disable=disable, colour="green"):
             if q not in self.index:
                 continue
             for i, (_, l) in enumerate(self.chunks):

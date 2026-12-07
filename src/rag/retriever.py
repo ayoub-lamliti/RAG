@@ -13,10 +13,12 @@ class Retriever:
         query_tokens: list[str],
         chunks: list[Chunk],
         k: int = 10,
+        default_desc: str = "Retrieving top-k relevant chunks",
+        disable: bool = False,
     ) -> list[MinimalSource]:
         if self.bm25s is None:
             raise ValueError("BM25 model is not initialized")
-        buffer = self.bm25s.bm25(query_tokens)
+        buffer = self.bm25s.bm25(query_tokens, default_desc=default_desc, disable=disable)
         k = min(len(buffer), k)
         result = sorted(buffer.items(), key=lambda item: -item[1])[:k]
         return [

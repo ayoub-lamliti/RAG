@@ -40,7 +40,7 @@ class Cli:
         if not query:
             raise ValueError("query must be a non-empty string")
         query_tokens = tokenize(query)
-        result: list[MinimalSource] = retriever.retrieve(query_tokens, chunks, k)
+        result: list[MinimalSource] = retriever.retrieve(query_tokens, chunks, k, default_desc="Searching")
         return "\n".join(
             [
                 f"{r.file_path} [{r.first_character_index}:{r.last_character_index}]"
@@ -56,7 +56,7 @@ class Cli:
         total = sum(len(paths) for paths in founds.values())
         chunker = Chunker()
         chunks: list[Chunk] = []
-        with tqdm(total=total, desc="Chunking") as bar:
+        with tqdm(total=total, desc="Chunking", colour="green") as bar:
             for kind, paths in founds.items():
                 for path in paths:
                     chunks.extend(
@@ -77,6 +77,11 @@ class Cli:
     @staticmethod
     @error_handler
     def search_dataset(dataset_path: str, k: int, save_directory: str):
+        print(
+            f"{GREEN}Searching dataset: {Path(dataset_path).name} with k={k} is in progress...{RESET}"
+        )
+        if k <= 0:
+            raise ValueError("k must be a positive integer")
         index = Indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
         chunks = Chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
         bm25 = Bm25(chunks, index)
@@ -85,14 +90,17 @@ class Cli:
         unanswered_question = [
             q for q in questions.rag_questions if isinstance(q, UnansweredQuestion)
         ]
-        items = [
-            MinimalSearchResults(
-                question_id=q.question_id,
-                question=q.question,
-                retrieved_sources=retriever.retrieve(tokenize(q.question), chunks, k),
+        items = []
+        for q in tqdm(unanswered_question, desc="Searching", colour="green"):
+            items.append(
+                MinimalSearchResults(
+                    question_id=q.question_id,
+                    question=q.question,
+                    retrieved_sources=retriever.retrieve(
+                        tokenize(q.question), chunks, k, disable=True
+                    ),
+                )
             )
-            for q in unanswered_question
-        ]
         result = StudentSearchResults(search_results=items, k=k)
         path_to_save = Path(save_directory, Path(dataset_path).name)
         path_to_save.unlink(missing_ok=True)
@@ -103,6 +111,9 @@ class Cli:
     @staticmethod
     @error_handler
     def evaluate(student_search_results_path: str, dataset_path: str):
+        print(
+            f"{GREEN}Evaluating student search results {Path(student_search_results_path).name} is in progress...{RESET}"
+        )
         results = load_model(student_search_results_path, StudentSearchResults)
         truth = load_model(dataset_path, RagDataset)
         evaluator: Evaluator = Evaluator()

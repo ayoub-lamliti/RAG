@@ -12,7 +12,7 @@ class Chunker:
     def __init__(self):
         self.chunk_size: int = 2000
         self.chunks: list[Chunk] = []
-        self.overlap: int = self.chunk_size // 20
+        self.overlap: int = self.chunk_size // 5
         self._splatter: dict[FileKind, Callable[[str, str], list[Chunk]]] = {
             FileKind.MARKDOWN: self.markdownTextSplitter,
             FileKind.PYTHON: self.pythonCodeTextSplitter,
@@ -60,7 +60,6 @@ class Chunker:
     def chunking(self, content: str, path: str, seps: list[str], kind: FileKind):
         pieces = self.text_splatter(content, seps)
         window: list[str] = []
-
         start_index: int = 0
         curr_len: int = 0
 
