@@ -40,7 +40,9 @@ class Cli:
         if not query:
             raise ValueError("query must be a non-empty string")
         query_tokens = tokenize(query)
-        result: list[MinimalSource] = retriever.retrieve(query_tokens, chunks, k, default_desc="Searching")
+        result: list[MinimalSource] = retriever.retrieve(
+            query_tokens, chunks, k, default_desc="Searching"
+        )
         return "\n".join(
             [
                 f"{r.file_path} [{r.first_character_index}:{r.last_character_index}]"
@@ -105,7 +107,8 @@ class Cli:
         path_to_save = Path(save_directory, Path(dataset_path).name)
         path_to_save.unlink(missing_ok=True)
         path_to_save.parent.mkdir(parents=True, exist_ok=True)
-        path_to_save.write_text(result.model_dump_json(indent=4), encoding="utf-8")
+        path_to_save.write_text(
+            result.model_dump_json(indent=4), encoding="utf-8")
         print("Saved student_search_results to", save_directory)
 
     @staticmethod
@@ -136,11 +139,9 @@ class Cli:
 
     @staticmethod
     @error_handler
-    def answer(query: str, k: int):
-        ...
-        
-        
+    def answer(query: str, k: int): ...
+
     @staticmethod
     @error_handler
-    def answer_dataset(student_search_results_path: str, save_directory: str):
-        ...
+    def answer_dataset(student_search_results_path: str,
+                       save_directory: str): ...
