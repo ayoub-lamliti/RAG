@@ -1,5 +1,4 @@
-from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline
-import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
 from rag.model import MinimalSource
 from pathlib import Path
 
@@ -16,13 +15,58 @@ def get_content(resources: list[MinimalSource]):
 
 
 resource = {
-    "question": "What command can be used to evaluate the accuracy of a quantized model using lm_eval with vLLM?",
+    "question": "What HTTP endpoint is used to dynamically load a LoRA adapter in vLLM?",
     "retrieved_sources": [
         {
-            "file_path": "data/raw/vllm-0.10.1/docs/features/quantization/int8.md",
-            "first_character_index": 2439,
-            "last_character_index": 4084,
-        }
+            "file_path": "data/raw/vllm-0.10.1/docs/features/lora.md",
+            "first_character_index": 4637,
+            "last_character_index": 6484,
+        },
+        {
+            "file_path": "data/raw/vllm-0.10.1/docs/features/lora.md",
+            "first_character_index": 3089,
+            "last_character_index": 5013,
+        },
+        {
+            "file_path": "data/raw/vllm-0.10.1/vllm/plugins/lora_resolvers/README.md",
+            "first_character_index": 0,
+            "last_character_index": 830,
+        },
+        {
+            "file_path": "data/raw/vllm-0.10.1/docs/features/lora.md",
+            "first_character_index": 6100,
+            "last_character_index": 8082,
+        },
+        {
+            "file_path": "data/raw/vllm-0.10.1/examples/others/tensorize_vllm_model.py",
+            "first_character_index": 3588,
+            "last_character_index": 5563,
+        },
+        {
+            "file_path": "data/raw/vllm-0.10.1/tests/entrypoints/openai/test_lora_adapters.py",
+            "first_character_index": 6637,
+            "last_character_index": 8341,
+        },
+        {
+            "file_path": "data/raw/vllm-0.10.1/examples/others/tensorize_vllm_model.py",
+            "first_character_index": 0,
+            "last_character_index": 1975,
+        },
+        {
+            "file_path": "data/raw/vllm-0.10.1/tests/entrypoints/openai/test_lora_adapters.py",
+            "first_character_index": 5066,
+            "last_character_index": 6897,
+        },
+        {
+            "file_path": "data/raw/vllm-0.10.1/docs/models/extensions/tensorizer.md",
+            "first_character_index": 0,
+            "last_character_index": 1857,
+        },
+        {
+            "file_path": "data/raw/vllm-0.10.1/tests/tpu/lora/test_lora.py",
+            "first_character_index": 1610,
+            "last_character_index": 3525,
+        },
     ],
 }
 
@@ -38,29 +82,28 @@ def answer_from_chunks(question: str, retrieved_chunks: str) -> str:
     messages = [
         {
             "role": "system",
-            "content": "You are a helpful assistant that answers questions based on the provided context."
+            "content": (
+                "You are a helpful assistant that answers questions based on the provided context."
+                "if you don't found the answer in context say"
+                "'I cannot find this information in the provided context.'"
+            ),
         },
         {
             "role": "user",
             "content": (
-                f"Context:\n{retrieved_chunks}\n\n"
-                f"Based on the context above, answer this question clearly and concisely:\n{question}"
-            )
-        }
+                f"Context:\n{retrieved_chunks}\n"
+                f"Question:\n{question}"
+            ),
+        },
     ]
 
-    # Format with Qwen3's chat template (enable_thinking=False for direct factual answers)
     prompt = tokenizer.apply_chat_template(
-        messages, tokenize=False, add_generation_prompt=True, enable_thinking=True
+        messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
     )
 
     inputs = tokenizer([prompt], return_tensors="pt").to(model.device)
     outputs = model.generate(
-        **inputs,
-        max_new_tokens=20000,
-        temperature=0.6,
-        top_p=0.95,
-        top_k=20
+        **inputs, max_new_tokens=512, temperature=0.6, top_p=0.95, top_k=20
     )
 
     # Decode only the newly generated tokens
@@ -71,4 +114,4 @@ def answer_from_chunks(question: str, retrieved_chunks: str) -> str:
 
 
 chunks = get_content(resource["retrieved_sources"])
-print(answer_from_chunks(resource["retrieved_sources"], chunks))
+print(answer_from_chunks(resource["question"], chunks))
