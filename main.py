@@ -1,6 +1,13 @@
 import random
 import numpy as np
 
-l = [[[18 + (i % 10) for i in range(20)]]]
-
-print(np.array(l, dtype=np.int32, ndmax=3))
+l = np.array([0 + (i % 10) for i in np.arange(20)])
+arr = np.ones(l.shape, dtype=bool)
+ll = np.array([1, 2, 3, 4])
+lll = np.array([6, 7])
+arr[ll] = False
+arr[lll]
+print(
+    l,
+    arr
+)
