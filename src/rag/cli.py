@@ -33,6 +33,18 @@ from rag.llm import LLM
 class Cli:
     @staticmethod
     @error_handler
+    def get_content(resources: list[MinimalSource]):
+        return "\n".join(
+            [
+                Path(r.file_path).read_text(encoding="utf-8")[
+                    r.first_character_index : r.last_character_index
+                ]
+                for r in resources
+            ]
+        )
+
+    @staticmethod
+    @error_handler
     def retrieve_top_k(query: str | None = None, k: int = 10) -> list[MinimalSource]:
         index = Indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
         chunks = Chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
@@ -143,18 +155,6 @@ class Cli:
         for k, score in scores.items():
             print(f"{GREEN} => Recall@{k}:{RESET} {score:.3f} ({score:.1%})")
 
-    @staticmethod
-    @error_handler
-    def get_content(resources: list[MinimalSource]):
-        return "\n".join(
-            [
-                Path(r.file_path).read_text(encoding="utf-8")[
-                    r.first_character_index : r.last_character_index
-                ]
-                for r in resources
-            ]
-        )
-
     @error_handler
     def answer(self, query: str, k: int):
         print(
@@ -177,15 +177,19 @@ class Cli:
         search_results = student_search_results.search_results
         k = student_search_results.k
         llm = LLM()
-        list_answers: list[MinimalAnswer] = [
-            MinimalAnswer(
-                question_id=r.question_id,
-                question=r.question,
-                answer=llm.generate(r.question, self.get_content(r.retrieved_sources)),
-                retrieved_sources=r.retrieved_sources,
+        list_answers: list[MinimalAnswer] = []
+        for r in tqdm(search_results, desc="Answering", colour="green"):
+            list_answers.append(
+                MinimalAnswer(
+                    question_id=r.question_id,
+                    question=r.question,
+                    answer=llm.generate(
+                        r.question, self.get_content(r.retrieved_sources)
+                    ),
+                    retrieved_sources=r.retrieved_sources,
+                )
             )
-            for r in search_results
-        ]
+
         result = StudentSearchResultsAndAnswer(search_results=list_answers, k=k)
         path_to_save = Path(save_directory, Path(student_search_results_path).name)
         path_to_save.unlink(missing_ok=True)
