@@ -157,6 +157,9 @@ class Cli:
 
     @error_handler
     def answer(self, query: str, k: int):
+        print(
+            f"{GREEN}Answering the question '{query}' with k={k} is in progress...{RESET}"
+        )
         result = self.retrieve_top_k(query, k)
         ressources = self.get_content(result)
         llm = LLM()
@@ -165,6 +168,9 @@ class Cli:
 
     @error_handler
     def answer_dataset(self, student_search_results_path: str, save_directory: str):
+        print(
+            f"{GREEN}Answering the questions in {Path(student_search_results_path).name} is in progress...{RESET}"
+        )
         student_search_results = load_model(
             student_search_results_path, StudentSearchResults
         )
@@ -185,5 +191,7 @@ class Cli:
         path_to_save.unlink(missing_ok=True)
         path_to_save.parent.mkdir(parents=True, exist_ok=True)
         path_to_save.write_text(result.model_dump_json(indent=4), encoding="utf-8")
-        print(f"Loaded {len(search_results)} questions ... Processed {len(list_answers)} of {len(search_results)} questions")
+        print(
+            f"Loaded {len(search_results)} questions ... Processed {len(list_answers)} of {len(search_results)} questions"
+        )
         print(f"Saved student_search_results_and_answer to {save_directory}")
