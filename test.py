@@ -1,13 +1,13 @@
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from rag.model import MinimalSource
 from pathlib import Path
-
+from rag.utils import load_model
 
 def get_content(resources: list[MinimalSource]):
     return "\n".join(
         [
-            Path(r["file_path"]).read_text(encoding="utf-8")[
-                r["first_character_index"] : r["last_character_index"]
+            Path(r.file_path).read_text(encoding="utf-8")[
+                r.first_character_index : r.last_character_index
             ]
             for r in resources
         ]
@@ -73,9 +73,7 @@ resource = {
 
 model_name = "Qwen/Qwen3-0.6B"
 tokenizer = AutoTokenizer.from_pretrained(model_name)
-model = AutoModelForCausalLM.from_pretrained(
-    model_name, torch_dtype="auto", device_map="auto"
-)
+model = AutoModelForCausalLM.from_pretrained(model_name)
 
 
 def answer_from_chunks(question: str, retrieved_chunks: str) -> str:
@@ -90,10 +88,7 @@ def answer_from_chunks(question: str, retrieved_chunks: str) -> str:
         },
         {
             "role": "user",
-            "content": (
-                f"Context:\n{retrieved_chunks}\n"
-                f"Question:\n{question}"
-            ),
+            "content": (f"Context:\n{retrieved_chunks}\n" f"Question:\n{question}"),
         },
     ]
 
@@ -106,6 +101,7 @@ def answer_from_chunks(question: str, retrieved_chunks: str) -> str:
         **inputs, max_new_tokens=512, temperature=0.6, top_p=0.95, top_k=20
     )
 
+    print(outputs)
     # Decode only the newly generated tokens
     response = tokenizer.decode(
         outputs[0][len(inputs.input_ids[0]) :], skip_special_tokens=True

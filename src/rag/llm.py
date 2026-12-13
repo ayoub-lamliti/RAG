@@ -1,19 +1,30 @@
 from transformers import AutoModelForCausalLM, AutoTokenizer
+from .utils import error_handler
 
 
 class LLM:
     def __init__(self, model_name="Qwen/Qwen3-0.6B") -> None:
         self.model_name = model_name
+        model_name = "Qwen/Qwen3-0.6B"
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
-        self.model: AutoModelForCausalLM = AutoModelForCausalLM.from_pretrained(
-            model_name, torch_dtype="auto", device_map="auto"
-        )
+        self.model = AutoModelForCausalLM.from_pretrained(model_name)
 
-    def generate(self, prompt: str, ressources: list[str]):
-        messages = [{"role": "user", "content": prompt, "ressources": ressources}]
-        text = self.tokenizer.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=True, enable_thinking=True
+    @error_handler
+    def generate(self, prompt: str, ressources: str) -> str:
+        base_prompt = (
+            "You are a helpful assistant that answers questions based on the provided context."
+            "if you don't found the answer in context say"
+            "'I cannot find this information in the provided context.'"
         )
-        model_inputs = self.tokenizer([text], return_tensors="pt").to(self.model.device)
-        generated_ids = self.model.generate(**model_inputs, max_new_tokens=32768)
-        output_ids = generated_ids[0][len(model_inputs.input_ids[0]):].tolist()
+        prompt = f"Context:\n{ressources}\n" f"Question:\n{prompt}"
+        messages = [
+            {"role": "system", "content": base_prompt},
+            {"role": "user", "content": prompt},
+        ]
+        text = self.tokenizer.apply_chat_template(
+            messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
+        )
+        inputs = self.tokenizer([text], return_tensors="pt")
+        outputs = self.model.generate(**inputs, max_new_tokens=32768)  # pyright: ignore
+        outputs = outputs[0][len(inputs.input_ids[0]) :].tolist()
+        return self.tokenizer.decode(outputs, skip_special_tokens=True)

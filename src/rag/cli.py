@@ -24,13 +24,16 @@ from rag.model import (
     UnansweredQuestion,
     MinimalSearchResults,
     FileKind,
+    MinimalAnswer,
+    StudentSearchResultsAndAnswer,
 )
+from rag.llm import LLM
 
 
 class Cli:
     @staticmethod
     @error_handler
-    def search(query: str | None = None, k: int = 10):
+    def retrieve_top_k(query: str | None = None, k: int = 10) -> list[MinimalSource]:
         index = Indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
         chunks = Chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
         bm25 = Bm25(chunks, index)
@@ -43,10 +46,14 @@ class Cli:
         result: list[MinimalSource] = retriever.retrieve(
             query_tokens, chunks, k, default_desc="Searching"
         )
+        return result
+
+    @error_handler
+    def search(self, query: str, k: int = 10):
         return "\n".join(
             [
                 f"{r.file_path} [{r.first_character_index}:{r.last_character_index}]"
-                for r in result
+                for r in self.retrieve_top_k(query, k)
             ]
         )
 
@@ -107,8 +114,7 @@ class Cli:
         path_to_save = Path(save_directory, Path(dataset_path).name)
         path_to_save.unlink(missing_ok=True)
         path_to_save.parent.mkdir(parents=True, exist_ok=True)
-        path_to_save.write_text(
-            result.model_dump_json(indent=4), encoding="utf-8")
+        path_to_save.write_text(result.model_dump_json(indent=4), encoding="utf-8")
         print("Saved student_search_results to", save_directory)
 
     @staticmethod
@@ -139,9 +145,45 @@ class Cli:
 
     @staticmethod
     @error_handler
-    def answer(query: str, k: int): ...
+    def get_content(resources: list[MinimalSource]):
+        return "\n".join(
+            [
+                Path(r.file_path).read_text(encoding="utf-8")[
+                    r.first_character_index : r.last_character_index
+                ]
+                for r in resources
+            ]
+        )
 
-    @staticmethod
     @error_handler
-    def answer_dataset(student_search_results_path: str,
-                       save_directory: str): ...
+    def answer(self, query: str, k: int):
+        result = self.retrieve_top_k(query, k)
+        ressources = self.get_content(result)
+        llm = LLM()
+        resutl = llm.generate(query, ressources)
+        return f"{GREEN}The answer of the question{RESET} '{query}':\n{resutl}"
+
+    @error_handler
+    def answer_dataset(self, student_search_results_path: str, save_directory: str):
+        student_search_results = load_model(
+            student_search_results_path, StudentSearchResults
+        )
+        search_results = student_search_results.search_results
+        k = student_search_results.k
+        llm = LLM()
+        list_answers: list[MinimalAnswer] = [
+            MinimalAnswer(
+                question_id=r.question_id,
+                question=r.question,
+                answer=llm.generate(r.question, self.get_content(r.retrieved_sources)),
+                retrieved_sources=r.retrieved_sources,
+            )
+            for r in search_results
+        ]
+        result = StudentSearchResultsAndAnswer(search_results=list_answers, k=k)
+        path_to_save = Path(save_directory, Path(student_search_results_path).name)
+        path_to_save.unlink(missing_ok=True)
+        path_to_save.parent.mkdir(parents=True, exist_ok=True)
+        path_to_save.write_text(result.model_dump_json(indent=4), encoding="utf-8")
+        print(f"Loaded {len(search_results)} questions ... Processed {len(list_answers)} of {len(search_results)} questions")
+        print(f"Saved student_search_results_and_answer to {save_directory}")
