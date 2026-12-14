@@ -1,6 +1,7 @@
 from pathlib import Path
 from tqdm import tqdm
 
+from rag.constants import BOLD, RESET
 from rag.model import Chunk
 from rag.utils import error_handler, tokenize
 import json
@@ -20,7 +21,7 @@ class Indexer:
         for i, chunk in enumerate(
             tqdm(
                 self.chunks,
-                desc="Indexing",
+                desc=f"{BOLD}Indexing{RESET}",
                 colour="green",
                 unit="chunk",
             )

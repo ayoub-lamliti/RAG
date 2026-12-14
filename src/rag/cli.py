@@ -4,11 +4,13 @@ from tqdm import tqdm
 from rag.bm25 import Bm25
 from rag.chunker import Chunker
 from rag.constants import (
+    BOLD,
     CHUNKS_FILENAME,
     DEFAULT_INDEX_DIR,
     INDEX_FILENAME,
     CORPUS_PREFIX,
     GREEN,
+    YELLOW,
     RESET,
 )
 from rag.scanner import Scanner
@@ -59,7 +61,7 @@ class Cli:
             raise ValueError("query must be a non-empty string")
         query_tokens = tokenize(query)
         result: list[MinimalSource] = retriever.retrieve(
-            query_tokens, chunks, k, default_desc="Searching"
+            query_tokens, chunks, k, default_desc=f"{BOLD}Searching{RESET}"
         )
         return result
 
@@ -80,7 +82,12 @@ class Cli:
         total = sum(len(paths) for paths in founds.values())
         chunker = Chunker()
         chunks: list[Chunk] = []
-        with tqdm(total=total, desc="Chunking", colour="green", unit="file") as bar:
+        with tqdm(
+            total=total,
+            desc=f"{BOLD}Chunking{RESET}",
+            colour="green",
+            unit="file"
+        ) as bar:
             for kind, paths in founds.items():
                 for path in paths:
                     chunks.extend(
@@ -102,8 +109,9 @@ class Cli:
     @error_handler
     def search_dataset(dataset_path: str, k: int, save_directory: str) -> None:
         print(
-            f"{GREEN}Searching dataset:"
-            f"{Path(dataset_path).name} with k={k} is in progress...{RESET}"
+            f"{BOLD}{GREEN}Searching dataset:{RESET} "
+            f"{Path(dataset_path).name} {BOLD}{GREEN}with{RESET} k={k}"
+            f" {BOLD}{GREEN}is in progress...{RESET}"
         )
         if k <= 0:
             raise ValueError("k must be a positive integer")
@@ -117,8 +125,14 @@ class Cli:
             if isinstance(q, UnansweredQuestion)
         ]
         items = []
-        for q in tqdm(unanswered_question, desc="Searching", colour="green", unit="question"):
+        for q in tqdm(
+            unanswered_question,
+            desc=f"{BOLD}Searching{RESET}",
+            colour="green",
+            unit="question"
+        ):
             items.append(
+
                 MinimalSearchResults(
                     question_id=q.question_id,
                     question=q.question,
@@ -139,9 +153,9 @@ class Cli:
     @error_handler
     def evaluate(student_search_results_path: str, dataset_path: str) -> None:
         print(
-            f"{GREEN}Evaluating student search results"
+            f"{BOLD}{GREEN}Evaluating student search results{RESET} "
             f"{Path(student_search_results_path).name}"
-            f" is in progress...{RESET}"
+            f" {BOLD}{GREEN}is in progress...{RESET}"
         )
         results = load_model(student_search_results_path, StudentSearchResults)
         truth = load_model(dataset_path, RagDataset)
@@ -153,7 +167,8 @@ class Cli:
         print(f"Total number of questions: {answered}")
         if answered - found:
             print(
-                f"Warning: {answered - found} questions are missing "
+                f"{BOLD}{YELLOW}Warning{RESET}: {answered - found}"
+                " questions are missing "
                 "from the results (counted as 0)"
             )
         else:
@@ -166,14 +181,18 @@ class Cli:
     @error_handler
     def answer(self, query: str, k: int) -> str:
         print(
-            f"{GREEN}Answering the question"
-            f"'{query}' with k={k} is in progress...{RESET}"
+            f"{BOLD}{GREEN}Answering the question{RESET} "
+            f"'{query}' {BOLD}{GREEN}with{RESET} k={k} "
+            f"{BOLD}{GREEN}is in progress...{RESET}"
         )
         result = self.retrieve_top_k(query, k)
         ressources = self.get_content(result)
         llm = LLM()
         resutl = llm.generate(query, ressources)
-        return f"{GREEN}The answer of the question{RESET} '{query}':\n{resutl}"
+        return (
+            f"{BOLD}{GREEN}The answer of the question{RESET}"
+            f" '{query}':\n{resutl}"
+        )
 
     @error_handler
     def answer_dataset(
@@ -182,7 +201,7 @@ class Cli:
         save_directory: str
     ) -> None:
         print(
-            f"{GREEN}Answering the questions in"
+            f"{BOLD}{GREEN}Answering the questions in{RESET}"
             f"{Path(student_search_results_path).name}"
             f" is in progress...{RESET}"
         )
@@ -193,7 +212,12 @@ class Cli:
         k = student_search_results.k
         llm = LLM()
         list_answers: list[MinimalAnswer] = []
-        for r in tqdm(search_results, desc="Answering", colour="green", unit="question"):
+        for r in tqdm(
+                search_results,
+                desc=f"{BOLD}Answering{RESET}",
+                colour="green",
+                unit="question"
+        ):
             list_answers.append(
                 MinimalAnswer(
                     question_id=r.question_id,
@@ -214,7 +238,11 @@ class Cli:
         path_to_save.write_text(
             result.model_dump_json(indent=4), encoding="utf-8")
         print(
-            f"Loaded {len(search_results)} questions ... Processed"
+            f"{BOLD}Loaded {len(search_results)} "
+            f"questions ... Processed{RESET}"
             f" {len(list_answers)} of {len(search_results)} questions"
         )
-        print(f"Saved student_search_results_and_answer to {save_directory}")
+        print(
+            f"{BOLD}Saved student_search_results_and_answer to"
+            f" {save_directory}{RESET}"
+        )
