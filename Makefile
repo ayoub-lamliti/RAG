@@ -15,7 +15,7 @@ clean:
 	@rm -rf .mypy_cache
 	@rm -rf .pytest_cache
 	@find . -type d -name "__pycache__" -exec rm -r  {} + 
-	@echo "all clean."
+	@echo "done!."
 
 lint:
 	@uv run flake8 src

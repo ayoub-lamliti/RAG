@@ -22,6 +22,7 @@ class Indexer:
                 self.chunks,
                 desc="Indexing",
                 colour="green",
+                unit="chunk",
             )
         ):
             words = tokenize(chunk.text)

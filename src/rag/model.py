@@ -59,7 +59,7 @@ class Chunk(BaseModel):
     kind: FileKind
 
     @model_validator(mode="after")
-    def check_invariants(self) -> "Chunk":
+    def check_invariants(self) -> Chunk:
         if self.end - self.start != len(self.text):
             raise ValueError("end - start must equal len(text)")
         if not self.file_path.startswith(CORPUS_PREFIX):

@@ -80,7 +80,7 @@ class Cli:
         total = sum(len(paths) for paths in founds.values())
         chunker = Chunker()
         chunks: list[Chunk] = []
-        with tqdm(total=total, desc="Chunking", colour="green") as bar:
+        with tqdm(total=total, desc="Chunking", colour="green", unit="file") as bar:
             for kind, paths in founds.items():
                 for path in paths:
                     chunks.extend(
@@ -117,7 +117,7 @@ class Cli:
             if isinstance(q, UnansweredQuestion)
         ]
         items = []
-        for q in tqdm(unanswered_question, desc="Searching", colour="green"):
+        for q in tqdm(unanswered_question, desc="Searching", colour="green", unit="question"):
             items.append(
                 MinimalSearchResults(
                     question_id=q.question_id,
@@ -193,7 +193,7 @@ class Cli:
         k = student_search_results.k
         llm = LLM()
         list_answers: list[MinimalAnswer] = []
-        for r in tqdm(search_results, desc="Answering", colour="green"):
+        for r in tqdm(search_results, desc="Answering", colour="green", unit="question"):
             list_answers.append(
                 MinimalAnswer(
                     question_id=r.question_id,

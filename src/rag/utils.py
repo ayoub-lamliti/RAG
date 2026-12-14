@@ -19,7 +19,7 @@ def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
                 e,
                 file=sys.stderr,
             )
-            sys.exit(1)
+            sys.exit()
 
     return wrapper
 

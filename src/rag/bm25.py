@@ -55,6 +55,7 @@ class Bm25:
             desc=default_desc,
             disable=disable,
             colour="green",
+            unit="token",
         ):
             if q not in self.index:
                 continue

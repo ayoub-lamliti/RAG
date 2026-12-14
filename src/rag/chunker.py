@@ -124,12 +124,30 @@ class Chunker:
                 )
 
     @error_handler
+    def fix_size_chunking(
+            self,
+            content: str,
+            path: str,
+            kind: FileKind
+    ) -> None:
+        step_size = self.chunk_size - self.overlap
+        for i in range(0, len(content), step_size):
+            text = content[i: i + self.chunk_size]
+            self.chunks.append(
+                Chunk(
+                    text=text,
+                    file_path=path,
+                    start=i,
+                    end=i + len(text),
+                    kind=kind,
+                )
+            )
+
+    @error_handler
     def markdownTextSplitter(self, content: str, path: str) -> list[Chunk]:
-        sepirators = ["\n\n", "\n", " ", ""]
-        self.chunking(
+        self.fix_size_chunking(
             content,
             path,
-            sepirators,
             FileKind.MARKDOWN,
         )
         return self.chunks
