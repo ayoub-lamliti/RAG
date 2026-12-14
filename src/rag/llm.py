@@ -3,7 +3,7 @@ from .utils import error_handler
 
 
 class LLM:
-    def __init__(self, model_name="Qwen/Qwen3-0.6B") -> None:
+    def __init__(self, model_name: str = "Qwen/Qwen3-0.6B") -> None:
         self.model_name = model_name
         model_name = "Qwen/Qwen3-0.6B"
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
@@ -12,7 +12,8 @@ class LLM:
     @error_handler
     def generate(self, prompt: str, ressources: str) -> str:
         base_prompt = (
-            "You are a helpful assistant that answers questions based on the provided context."
+            "You are a helpful assistant "
+            "that answers questions based on the provided context."
             "if you don't found the answer in context say"
             "'I cannot find this information in the provided context.'"
         )
@@ -22,9 +23,13 @@ class LLM:
             {"role": "user", "content": prompt},
         ]
         text = self.tokenizer.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
+            messages,
+            tokenize=False,
+            add_generation_prompt=True,
+            enable_thinking=False
         )
         inputs = self.tokenizer([text], return_tensors="pt")
-        outputs = self.model.generate(**inputs, max_new_tokens=32768)  # pyright: ignore
-        outputs = outputs[0][len(inputs.input_ids[0]) :].tolist()
-        return self.tokenizer.decode(outputs, skip_special_tokens=True)
+        outputs = self.model.generate(**inputs, max_new_tokens=32768)
+        outputs = outputs[0][len(inputs.input_ids[0]):].tolist()
+        result = self.tokenizer.decode(outputs, skip_special_tokens=True)
+        return result if isinstance(result, str) else "".join(result)

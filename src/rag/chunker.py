@@ -9,7 +9,7 @@ from rag.utils import error_handler
 
 
 class Chunker:
-    def __init__(self):
+    def __init__(self) -> None:
         self.chunk_size: int = 2000
         self.chunks: list[Chunk] = []
         self.overlap: int = self.chunk_size // 5
@@ -38,7 +38,7 @@ class Chunker:
         if not seps or seps[0] == "":
             pieces: list[str] = []
             for i in range(0, len(content), self.chunk_size):
-                pieces.append(content[i : i + self.chunk_size])
+                pieces.append(content[i: i + self.chunk_size])
             return pieces
 
         pieces = content.split(seps[0])
@@ -57,7 +57,13 @@ class Chunker:
         return _pieces
 
     @error_handler
-    def chunking(self, content: str, path: str, seps: list[str], kind: FileKind):
+    def chunking(
+        self,
+        content: str,
+        path: str,
+        seps: list[str],
+        kind: FileKind,
+    ) -> None:
         pieces = self.text_splatter(content, seps)
         window: list[str] = []
         start_index: int = 0
@@ -84,10 +90,14 @@ class Chunker:
                     )
                 else:
                     raise ValueError(
-                        f"Chunk text does not match original content: {content[start_index:end]} != {text}"
+                        (
+                            "Chunk text does not match original content:"
+                            f"{content[start_index:end]} != {text}"
+                        )
                     )
                 while window and (
-                    curr_len > self.overlap or len(piece) + curr_len > self.chunk_size
+                    curr_len > self.overlap or
+                    len(piece) + curr_len > self.chunk_size
                 ):
                     r = window.pop(0)
                     curr_len -= len(r)
@@ -100,12 +110,17 @@ class Chunker:
             if content[start_index:end] == text:
                 self.chunks.append(
                     Chunk(
-                        text=text, file_path=path, start=start_index, end=end, kind=kind
+                        text=text,
+                        file_path=path,
+                        start=start_index,
+                        end=end,
+                        kind=kind,
                     )
                 )
             else:
                 raise ValueError(
-                    f"Chunk text does not match original content: {content[start_index:end]} != {text}"
+                    "Chunk text does not match original content:"
+                    f"{content[start_index:end]} != {text}"
                 )
 
     @error_handler
@@ -131,12 +146,13 @@ class Chunker:
         return self.chunks
 
     @error_handler
-    def save(self, directory: str, chunks: list[Chunk]):
+    def save(self, directory: str, chunks: list[Chunk]) -> None:
         path = Path(directory)
         temp = path.with_name(path.name + ".tmp")
         temp.parent.mkdir(parents=True, exist_ok=True)
         with open(temp, "w", encoding="utf-8") as file:
-            file.write("\n".join([chunk.model_dump_json() for chunk in chunks]))
+            file.write("\n".join([chunk.model_dump_json()
+                       for chunk in chunks]))
         path.unlink(missing_ok=True)
         temp.rename(path)
 

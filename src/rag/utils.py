@@ -14,7 +14,8 @@ def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
             return func(*args, **kargs)
         except Exception as e:
             print(
-                f"{RED}Error{RESET}: {func.__name__}(Function/Method), {func.__qualname__.split('.')[0]}(Function/Class):\n\t=>",
+                f"{RED}Error{RESET}: {func.__name__}(Function/Method), "
+                f"{func.__qualname__.split('.')[0]}(Function/Class):\n\t=>",
                 e,
                 file=sys.stderr,
             )
@@ -24,7 +25,7 @@ def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
 
 
 @error_handler
-def read_file(path: Path):
+def read_file(path: Path) -> str:
     return path.read_text(encoding="utf-8", newline="")
 
 
@@ -37,7 +38,8 @@ def load_model[T: BaseModel](path: str, model: type[T]) -> T:
         return model.model_validate_json(_path.read_text(encoding="utf-8"))
     except ValidationError as e:
         raise ValueError(
-            f"Failed to validate model from file: {path}. Error: {e.errors()[0]['msg']}"
+            f"Failed to validate model from file: {path}. "
+            f"Error: {e.errors()[0]['msg']}"
         ) from e
 
 

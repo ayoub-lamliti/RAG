@@ -33,11 +33,11 @@ from rag.llm import LLM
 class Cli:
     @staticmethod
     @error_handler
-    def get_content(resources: list[MinimalSource]):
+    def get_content(resources: list[MinimalSource]) -> str:
         return "\n".join(
             [
                 Path(r.file_path).read_text(encoding="utf-8")[
-                    r.first_character_index : r.last_character_index
+                    r.first_character_index: r.last_character_index
                 ]
                 for r in resources
             ]
@@ -45,7 +45,10 @@ class Cli:
 
     @staticmethod
     @error_handler
-    def retrieve_top_k(query: str | None = None, k: int = 10) -> list[MinimalSource]:
+    def retrieve_top_k(
+        query: str | None = None,
+        k: int = 10,
+    ) -> list[MinimalSource]:
         index = Indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
         chunks = Chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
         bm25 = Bm25(chunks, index)
@@ -61,17 +64,17 @@ class Cli:
         return result
 
     @error_handler
-    def search(self, query: str, k: int = 10):
-        return "\n".join(
-            [
-                f"{r.file_path} [{r.first_character_index}:{r.last_character_index}]"
-                for r in self.retrieve_top_k(query, k)
-            ]
-        )
+    def search(self, query: str, k: int = 10) -> str:
+        result = [
+            (f"{r.file_path} [{r.first_character_index}:"
+             f"{r.last_character_index}]")
+            for r in self.retrieve_top_k(query, k)
+        ]
+        return "\n".join(result)
 
     @staticmethod
     @error_handler
-    def index(max_chunk_size: int = 2000):
+    def index(max_chunk_size: int = 2000) -> None:
         scanner = Scanner(CORPUS_PREFIX)
         founds: dict[FileKind, list[Path]] = scanner.scan()
         total = sum(len(paths) for paths in founds.values())
@@ -97,9 +100,10 @@ class Cli:
 
     @staticmethod
     @error_handler
-    def search_dataset(dataset_path: str, k: int, save_directory: str):
+    def search_dataset(dataset_path: str, k: int, save_directory: str) -> None:
         print(
-            f"{GREEN}Searching dataset: {Path(dataset_path).name} with k={k} is in progress...{RESET}"
+            f"{GREEN}Searching dataset:"
+            f"{Path(dataset_path).name} with k={k} is in progress...{RESET}"
         )
         if k <= 0:
             raise ValueError("k must be a positive integer")
@@ -109,7 +113,8 @@ class Cli:
         retriever: Retriever = Retriever(bm25)
         questions = load_model(dataset_path, RagDataset)
         unanswered_question = [
-            q for q in questions.rag_questions if isinstance(q, UnansweredQuestion)
+            q for q in questions.rag_questions
+            if isinstance(q, UnansweredQuestion)
         ]
         items = []
         for q in tqdm(unanswered_question, desc="Searching", colour="green"):
@@ -126,14 +131,17 @@ class Cli:
         path_to_save = Path(save_directory, Path(dataset_path).name)
         path_to_save.unlink(missing_ok=True)
         path_to_save.parent.mkdir(parents=True, exist_ok=True)
-        path_to_save.write_text(result.model_dump_json(indent=4), encoding="utf-8")
+        path_to_save.write_text(
+            result.model_dump_json(indent=4), encoding="utf-8")
         print("Saved student_search_results to", save_directory)
 
     @staticmethod
     @error_handler
-    def evaluate(student_search_results_path: str, dataset_path: str):
+    def evaluate(student_search_results_path: str, dataset_path: str) -> None:
         print(
-            f"{GREEN}Evaluating student search results {Path(student_search_results_path).name} is in progress...{RESET}"
+            f"{GREEN}Evaluating student search results"
+            f"{Path(student_search_results_path).name}"
+            f" is in progress...{RESET}"
         )
         results = load_model(student_search_results_path, StudentSearchResults)
         truth = load_model(dataset_path, RagDataset)
@@ -156,9 +164,10 @@ class Cli:
             print(f"{GREEN} => Recall@{k}:{RESET} {score:.3f} ({score:.1%})")
 
     @error_handler
-    def answer(self, query: str, k: int):
+    def answer(self, query: str, k: int) -> str:
         print(
-            f"{GREEN}Answering the question '{query}' with k={k} is in progress...{RESET}"
+            f"{GREEN}Answering the question"
+            f"'{query}' with k={k} is in progress...{RESET}"
         )
         result = self.retrieve_top_k(query, k)
         ressources = self.get_content(result)
@@ -167,9 +176,15 @@ class Cli:
         return f"{GREEN}The answer of the question{RESET} '{query}':\n{resutl}"
 
     @error_handler
-    def answer_dataset(self, student_search_results_path: str, save_directory: str):
+    def answer_dataset(
+        self,
+        student_search_results_path: str,
+        save_directory: str
+    ) -> None:
         print(
-            f"{GREEN}Answering the questions in {Path(student_search_results_path).name} is in progress...{RESET}"
+            f"{GREEN}Answering the questions in"
+            f"{Path(student_search_results_path).name}"
+            f" is in progress...{RESET}"
         )
         student_search_results = load_model(
             student_search_results_path, StudentSearchResults
@@ -190,12 +205,16 @@ class Cli:
                 )
             )
 
-        result = StudentSearchResultsAndAnswer(search_results=list_answers, k=k)
-        path_to_save = Path(save_directory, Path(student_search_results_path).name)
+        result = StudentSearchResultsAndAnswer(
+            search_results=list_answers, k=k)
+        path_to_save = Path(save_directory, Path(
+            student_search_results_path).name)
         path_to_save.unlink(missing_ok=True)
         path_to_save.parent.mkdir(parents=True, exist_ok=True)
-        path_to_save.write_text(result.model_dump_json(indent=4), encoding="utf-8")
+        path_to_save.write_text(
+            result.model_dump_json(indent=4), encoding="utf-8")
         print(
-            f"Loaded {len(search_results)} questions ... Processed {len(list_answers)} of {len(search_results)} questions"
+            f"Loaded {len(search_results)} questions ... Processed"
+            f" {len(list_answers)} of {len(search_results)} questions"
         )
         print(f"Saved student_search_results_and_answer to {save_directory}")

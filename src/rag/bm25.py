@@ -27,17 +27,18 @@ class Bm25:
         q: str,
         length_chunk: int,
         index_chunk: int,
-    ):
+    ) -> float:
 
         frequency: int = self.index.get(q, {}).get(index_chunk, 0)
         normalization = (1 - self.b) + self.b * (length_chunk / self.avg)
-        return (frequency * (self.k1 + 1)) / (frequency + self.k1 * normalization)
+        return ((frequency * (self.k1 + 1)) /
+                (frequency + self.k1 * normalization))
 
     @error_handler
     def idf(
         self,
         q: str,
-    ):
+    ) -> float:
         n = len(self.index.get(q, {}))
         return log(1 + ((self.total - n + 0.5) / (n + 0.5)))
 
@@ -49,7 +50,12 @@ class Bm25:
         disable: bool = False,
     ) -> dict[int, float]:
         buffer: dict[int, float] = {}
-        for q in tqdm(query_tokens, desc=default_desc, disable=disable, colour="green"):
+        for q in tqdm(
+            query_tokens,
+            desc=default_desc,
+            disable=disable,
+            colour="green",
+        ):
             if q not in self.index:
                 continue
             for i, (_, l) in enumerate(self.chunks):

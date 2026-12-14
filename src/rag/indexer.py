@@ -14,10 +14,16 @@ class Indexer:
         self.index: dict[str, dict[int, int]] = {}
 
     @error_handler
-    def indexing(self):
+    def indexing(self) -> None:
         if self.chunks is None:
             raise ValueError("Chunks are not loaded")
-        for i, chunk in enumerate(tqdm(self.chunks, desc="Indexing", colour="green")):
+        for i, chunk in enumerate(
+            tqdm(
+                self.chunks,
+                desc="Indexing",
+                colour="green",
+            )
+        ):
             words = tokenize(chunk.text)
             for word in words:
                 if self.index.get(word) is None:
@@ -29,7 +35,8 @@ class Indexer:
     def load(directory: str) -> dict[str, dict[int, int]]:
         if not Path(directory).is_file():
             raise ValueError(
-                f"Index file not found: {directory} you need to run the index command first"
+                f"Index file not found: {directory}"
+                f" you need to run the index command first"
             )
         index: dict[str, dict[int, int]] = {}
         with open(directory, encoding="utf-8") as file:
@@ -41,7 +48,7 @@ class Indexer:
         return index
 
     @error_handler
-    def save(self, directory: str):
+    def save(self, directory: str) -> None:
         if self.index is None:
             raise ValueError(
                 "Index is not built you need to run the index command first"
@@ -50,6 +57,7 @@ class Indexer:
         temp = path.with_name(path.name + ".tmp")
         temp.parent.mkdir(parents=True, exist_ok=True)
         with open(temp, "w", encoding="utf-8") as file:
-            file.write("\n".join([json.dumps({w: l}) for w, l in self.index.items()]))
+            file.write("\n".join([json.dumps({w: l})
+                       for w, l in self.index.items()]))
         path.unlink(missing_ok=True)
         temp.rename(path)
