@@ -24,7 +24,6 @@ lint:
 index: install
 	echo "hello"
 
-
 test: run
 	@printf '\033[1m%s\033[0m\n' "running tests..."
 	@printf '\033[1m%s\033[0m\n' "running search test..."
