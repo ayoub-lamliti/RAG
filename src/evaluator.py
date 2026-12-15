@@ -33,10 +33,11 @@ class Evaluator:
         found: MinimalSource,
         correct: MinimalSource,
     ) -> bool:
-        return (
+        result: bool = (
             found.file_path == correct.file_path
             and self.iou(found, correct) >= self.threshold
         )
+        return result
 
     @error_handler
     def question_recall(
