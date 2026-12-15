@@ -145,20 +145,20 @@ class Chunker:
 
     @error_handler
     def markdownTextSplitter(self, content: str, path: str) -> list[Chunk]:
-        self.fix_size_chunking(
+        sepirators = ["\nclass", "\ndef", "\n\tdef", "\n\n", "\n", " ", ""]
+        self.chunking(
             content,
             path,
+            sepirators,
             FileKind.MARKDOWN,
         )
         return self.chunks
 
     @error_handler
     def pythonCodeTextSplitter(self, content: str, path: str) -> list[Chunk]:
-        sepirators = ["\nclass", "\ndef", "\n\tdef", "\n\n", "\n", " ", ""]
-        self.chunking(
+        self.fix_size_chunking(
             content,
             path,
-            sepirators,
             FileKind.PYTHON,
         )
         return self.chunks
