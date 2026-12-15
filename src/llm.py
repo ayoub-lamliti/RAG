@@ -1,5 +1,5 @@
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from .utils import error_handler
+from utils import error_handler
 
 
 class LLM:

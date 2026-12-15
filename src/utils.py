@@ -4,7 +4,7 @@ from typing import Callable
 import sys
 from pathlib import Path
 from pydantic import BaseModel, ValidationError
-from rag.constants import RED, RESET
+from constants import RED, RESET
 
 
 def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:

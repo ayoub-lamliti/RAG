@@ -1,9 +1,8 @@
 from pathlib import Path
 from tqdm import tqdm
-
-from rag.bm25 import Bm25
-from rag.chunker import Chunker
-from rag.constants import (
+from bm25 import Bm25
+from chunker import Chunker
+from constants import (
     BOLD,
     CHUNKS_FILENAME,
     DEFAULT_INDEX_DIR,
@@ -13,12 +12,12 @@ from rag.constants import (
     YELLOW,
     RESET,
 )
-from rag.scanner import Scanner
-from rag.indexer import Indexer
-from rag.utils import error_handler, tokenize, read_file, load_model
-from rag.evaluator import Evaluator
-from rag.retriever import Retriever
-from rag.model import (
+from scanner import Scanner
+from indexer import Indexer
+from utils import error_handler, tokenize, read_file, load_model
+from evaluator import Evaluator
+from retriever import Retriever
+from model import (
     Chunk,
     MinimalSource,
     StudentSearchResults,
@@ -29,7 +28,7 @@ from rag.model import (
     MinimalAnswer,
     StudentSearchResultsAndAnswer,
 )
-from rag.llm import LLM
+from llm import LLM
 
 
 class Cli:

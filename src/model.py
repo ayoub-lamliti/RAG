@@ -1,7 +1,7 @@
 import uuid
 from enum import Enum
 from pydantic import BaseModel, Field, model_validator, ConfigDict
-from .constants import CORPUS_PREFIX
+from constants import CORPUS_PREFIX
 
 
 class MinimalSource(BaseModel):

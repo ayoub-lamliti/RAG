@@ -1,5 +1,5 @@
 from pathlib import Path
-from .model import FileKind
+from model import FileKind
 
 SUFFIX_DEFAULT = {
     ".py": FileKind.PYTHON,

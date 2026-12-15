@@ -1,11 +1,10 @@
 from pathlib import Path
 from typing import Callable
-
-from rag.model import (
+from model import (
     Chunk,
     FileKind,
 )
-from rag.utils import error_handler
+from utils import error_handler
 
 
 class Chunker:

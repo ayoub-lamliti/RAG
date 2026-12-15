@@ -1,9 +1,8 @@
 from pathlib import Path
 from tqdm import tqdm
-
-from rag.constants import BOLD, RESET
-from rag.model import Chunk
-from rag.utils import error_handler, tokenize
+from constants import BOLD, RESET
+from model import Chunk
+from utils import error_handler, tokenize
 import json
 
 

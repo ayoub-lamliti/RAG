@@ -1,9 +1,7 @@
 from math import log
-
 from tqdm import tqdm
-
-from rag.model import Chunk
-from rag.utils import error_handler, tokenize
+from model import Chunk
+from utils import error_handler, tokenize
 
 
 class Bm25:

@@ -1,10 +1,10 @@
-from rag.model import (
+from model import (
     MinimalSource,
     StudentSearchResults,
     RagDataset,
     AnsweredQuestion,
 )
-from rag.utils import error_handler
+from utils import error_handler
 from typing import Sequence
 
 
@@ -15,14 +15,15 @@ class Evaluator:
     @staticmethod
     @error_handler
     def iou(first: MinimalSource, second: MinimalSource) -> float:
-        intresection = min(
+        intresection: int = min(
             first.last_character_index, second.last_character_index
         ) - max(first.first_character_index, second.first_character_index)
         if intresection <= 0:
             return 0.0
-        union = (max(first.last_character_index, second.last_character_index)
-                 - min(first.first_character_index,
-                       second.first_character_index))
+        union: int = (
+            max(first.last_character_index, second.last_character_index)
+            - min(first.first_character_index,
+                  second.first_character_index))
 
         return intresection / union
 

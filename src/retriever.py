@@ -1,6 +1,6 @@
-from rag.model import Chunk, MinimalSource
-from rag.utils import error_handler
-from rag.bm25 import Bm25
+from model import Chunk, MinimalSource
+from utils import error_handler
+from bm25 import Bm25
 
 
 class Retriever:

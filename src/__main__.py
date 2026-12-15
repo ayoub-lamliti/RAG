@@ -1,5 +1,5 @@
 from fire import Fire
-from rag.cli import Cli
+from src.cli import Cli
 import sys
 
 if __name__ == "__main__":
