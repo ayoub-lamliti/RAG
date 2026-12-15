@@ -4,10 +4,10 @@ install:
 	@uv sync
 
 run:
-	@uv run python -m src index
+	@uv run -m src index
 
 debug:
-	@uv run python -m pdb -m src index
+	@uv run -m pdb -m src index
 
 clean:
 	@rm -rf __pycache__
@@ -21,12 +21,9 @@ lint:
 	@uv run flake8 src
 	@uv run mypy src --warn-return-any --warn-unused-ignores --ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
 
-index: install
-	echo "hello"
-
 test:
 	@clear
-	@uv run python -m src index
+	@uv run -m src index
 	@printf '\033[1m%s\033[0m\n' "Running public test suite..."
 	@printf '\033[1m%s\033[0m\n' "[1/5] Search test"
 	@uv run -m src search "What activation formats does the fused batched MoE layer return in vLLM?" -k 10
