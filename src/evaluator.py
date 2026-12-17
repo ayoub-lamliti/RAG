@@ -20,7 +20,8 @@ class Evaluator:
     @staticmethod
     @error_handler
     def iou(first: MinimalSource, second: MinimalSource) -> float:
-        """Calculate character-overlap intersection over union for two sources."""
+        """Calculate character-overlap intersection over
+        union for two sources."""
         intresection: int = min(
             first.last_character_index, second.last_character_index
         ) - max(first.first_character_index, second.first_character_index)
@@ -39,7 +40,8 @@ class Evaluator:
         found: MinimalSource,
         correct: MinimalSource,
     ) -> bool:
-        """Return whether a found source matches a correct source sufficiently."""
+        """Return whether a found source matches a
+        correct source sufficiently."""
         result: bool = (
             found.file_path == correct.file_path
             and self.iou(found, correct) >= self.threshold

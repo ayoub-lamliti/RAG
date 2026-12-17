@@ -34,7 +34,8 @@ from .llm import LLM
 
 
 class Cli:
-    """Command-line operations for indexing, searching, and evaluating RAG data."""
+    """Command-line operations for indexing, searching,
+    and evaluating RAG data."""
 
     @staticmethod
     @error_handler
@@ -115,7 +116,8 @@ class Cli:
     @staticmethod
     @error_handler
     def search_dataset(dataset_path: str, k: int, save_directory: str) -> None:
-        """Retrieve sources for unanswered dataset questions and save results."""
+        """Retrieve sources for unanswered dataset questions
+        and save results."""
         print(
             f"{BOLD}{GREEN}Searching dataset:{RESET} "
             f"{Path(dataset_path).name} {BOLD}{GREEN}with{RESET} k={k}"

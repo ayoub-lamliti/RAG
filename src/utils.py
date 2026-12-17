@@ -13,7 +13,8 @@ def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
     """Decorate a callable to report exceptions and exit with an error."""
     @wraps(func)
     def wrapper(*args: P.args, **kargs: P.kwargs) -> R:
-        """Execute the decorated callable and translate exceptions to errors."""
+        """Execute the decorated callable
+        and translate exceptions to errors."""
         try:
             return func(*args, **kargs)
         except Exception as e:

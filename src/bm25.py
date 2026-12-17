@@ -59,7 +59,8 @@ class Bm25:
         disable: bool = False,
     ) -> dict[int, float]:
         """
-        Calculate BM25 scores for all chunks based on the provided query tokens.
+        Calculate BM25 scores for all chunks based
+        on the provided query tokens.
         """
         buffer: dict[int, float] = {}
         for q in tqdm(

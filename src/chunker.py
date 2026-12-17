@@ -11,7 +11,8 @@ from .utils import error_handler
 
 class Chunker:
     """
-    A class for splitting text content into manageable chunks based on specified separators and chunk size.
+    A class for splitting text content into manageable chunks based
+    on specified separators and chunk size.
     """
     def __init__(self) -> None:
         """Initialize chunk sizing, overlap, and file-kind splitters."""
@@ -42,7 +43,8 @@ class Chunker:
     @error_handler
     def text_splatter(self, content: str, seps: list[str]) -> list[str]:
         """
-        Recursively split the content based on the provided separators until the chunks are within the specified size.
+        Recursively split the content based on the provided separators until
+        the chunks are within the specified size.
         """
         if len(content) < self.chunk_size:
             return [content]
@@ -76,7 +78,8 @@ class Chunker:
         kind: FileKind,
     ) -> None:
         """
-        Split the content into chunks based on the specified separators and store them in self.chunks.
+        Split the content into chunks based on the specified
+        separators and store them in self.chunks.
         """
         pieces = self.text_splatter(content, seps)
         window: list[str] = []
@@ -145,7 +148,8 @@ class Chunker:
             kind: FileKind
     ) -> None:
         """
-        Split the content into fixed-size chunks with a specified overlap and store them in self.chunks.
+        Split the content into fixed-size chunks with a specified
+        overlap and store them in self.chunks.
         """
         step_size = self.chunk_size - self.overlap
         for i in range(0, len(content), step_size):
@@ -163,7 +167,8 @@ class Chunker:
     @error_handler
     def markdownTextSplitter(self, content: str, path: str) -> list[Chunk]:
         """
-        Split the content into chunks based on markdown separators and store them in self.chunks.
+        Split the content into chunks based on markdown separators
+        and store them in self.chunks.
         """
         sepirators = ["\nclass", "\ndef", "\n\tdef", "\n\n", "\n", " ", ""]
         self.chunking(
@@ -177,7 +182,8 @@ class Chunker:
     @error_handler
     def pythonCodeTextSplitter(self, content: str, path: str) -> list[Chunk]:
         """
-        Split the content into chunks based on Python code separators and store them in self.chunks.
+        Split the content into chunks based on Python code separators
+        and store them in self.chunks.
         """
         self.fix_size_chunking(
             content,
@@ -204,7 +210,8 @@ class Chunker:
     @error_handler
     def load(directory: str) -> list[Chunk]:
         """
-        Load chunks from a specified directory, returning a list of Chunk objects.
+        Load chunks from a specified directory, returning
+        a list of Chunk objects.
         """
         path = Path(directory)
         if not path.is_file():
