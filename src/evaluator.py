@@ -1,20 +1,26 @@
-from model import (
+"""Evaluation helpers for measuring source-retrieval recall."""
+
+from .model import (
     MinimalSource,
     StudentSearchResults,
     RagDataset,
     AnsweredQuestion,
 )
-from utils import error_handler
+from .utils import error_handler
 from typing import Sequence
 
 
 class Evaluator:
+    """Measure retrieval hit rates and recall at configured ranks."""
+
     def __init__(self) -> None:
+        """Initialize the overlap threshold used to determine source hits."""
         self.threshold: float = 0.05
 
     @staticmethod
     @error_handler
     def iou(first: MinimalSource, second: MinimalSource) -> float:
+        """Calculate character-overlap intersection over union for two sources."""
         intresection: int = min(
             first.last_character_index, second.last_character_index
         ) - max(first.first_character_index, second.first_character_index)
@@ -33,6 +39,7 @@ class Evaluator:
         found: MinimalSource,
         correct: MinimalSource,
     ) -> bool:
+        """Return whether a found source matches a correct source sufficiently."""
         result: bool = (
             found.file_path == correct.file_path
             and self.iou(found, correct) >= self.threshold
@@ -43,6 +50,7 @@ class Evaluator:
     def question_recall(
         self, result: list[MinimalSource], correct: list[MinimalSource], k: int
     ) -> float:
+        """Calculate recall over the correct sources included in the top k."""
         return sum(
             1 for c in correct if any(self.is_hit(c, r) for r in result[:k])
         ) / len(correct)
@@ -53,6 +61,7 @@ class Evaluator:
         correct: RagDataset,
         ks: Sequence[int]
     ) -> dict[int, float]:
+        """Calculate average recall for each requested result rank."""
         res = {q.question_id: q.retrieved_sources
                for q in result.search_results}
         answered = {

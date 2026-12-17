@@ -1,15 +1,21 @@
+"""BM25 scoring implementation for ranking indexed text chunks."""
+
 from math import log
 from tqdm import tqdm
-from model import Chunk
-from utils import error_handler, tokenize
+from .model import Chunk
+from .utils import error_handler, tokenize
 
 
 class Bm25:
+    """
+    BM25 implementation for ranking text chunks based on query relevance.
+    """
     def __init__(
         self,
         chunks: list[Chunk],
         index: dict[str, dict[int, int]],
     ) -> None:
+        """Initialize BM25 statistics and the in-memory chunk index."""
         self.b = 0.75
         self.k1 = 1.5
         self.chunks: list[tuple[list[str], int]] = [
@@ -26,7 +32,9 @@ class Bm25:
         length_chunk: int,
         index_chunk: int,
     ) -> float:
-
+        """
+        Calculate term frequency for a given query token in a specific chunk.
+        """
         frequency: int = self.index.get(q, {}).get(index_chunk, 0)
         normalization = (1 - self.b) + self.b * (length_chunk / self.avg)
         return ((frequency * (self.k1 + 1)) /
@@ -37,6 +45,9 @@ class Bm25:
         self,
         q: str,
     ) -> float:
+        """
+        Calculate inverse document frequency for a given query token.
+        """
         n = len(self.index.get(q, {}))
         return log(1 + ((self.total - n + 0.5) / (n + 0.5)))
 
@@ -47,6 +58,9 @@ class Bm25:
         default_desc: str = "Calculating BM25 scores",
         disable: bool = False,
     ) -> dict[int, float]:
+        """
+        Calculate BM25 scores for all chunks based on the provided query tokens.
+        """
         buffer: dict[int, float] = {}
         for q in tqdm(
             query_tokens,

@@ -1,10 +1,10 @@
 [project]
 name = "rag"
 version = "0.1.0"
-description = "Add your description here"
+description = "A Python package for Retrieval-Augmented Generation (RAG) that combines the power of language models with external knowledge sources to enhance text generation capabilities."
 readme = "README.md"
 authors = [
-    { name = "ayoub-lamliti", email = "ayoublamliti118@gmail.com" }
+    { name = "alamliti", email = "" }
 ]
 requires-python = ">=3.14"
 dependencies = [
@@ -15,9 +15,6 @@ dependencies = [
     "torch>=2.15.0",
     "tqdm>=4.70.1",
     "transformers>=5.27.0",
-]
-
-dev-dependencies = [
     "flake8>=7.5.0",
     "mypy>=2.4.1",
 ]

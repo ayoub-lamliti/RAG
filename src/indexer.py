@@ -1,13 +1,18 @@
+"""Build and persist the term-frequency index used for search."""
+
 from pathlib import Path
 from tqdm import tqdm
-from constants import BOLD, RESET
-from model import Chunk
-from utils import error_handler, tokenize
+from .constants import BOLD, RESET
+from .model import Chunk
+from .utils import error_handler, tokenize
 import json
 
 
 class Indexer:
+    """Create, load, and save an inverted term-frequency index."""
+
     def __init__(self, chunks: list[Chunk] = []) -> None:
+        """Initialize the indexer with document chunks and an empty index."""
         if chunks is None:
             raise ValueError("Chunks are not loaded")
         self.chunks: list[Chunk] = chunks
@@ -15,6 +20,7 @@ class Indexer:
 
     @error_handler
     def indexing(self) -> None:
+        """Tokenize chunks and populate the in-memory inverted index."""
         if self.chunks is None:
             raise ValueError("Chunks are not loaded")
         for i, chunk in enumerate(
@@ -34,6 +40,7 @@ class Indexer:
     @staticmethod
     @error_handler
     def load(directory: str) -> dict[str, dict[int, int]]:
+        """Load a JSONL term-frequency index from disk."""
         if not Path(directory).is_file():
             raise ValueError(
                 f"Index file not found: {directory}"
@@ -50,6 +57,7 @@ class Indexer:
 
     @error_handler
     def save(self, directory: str) -> None:
+        """Write the in-memory term-frequency index to disk atomically."""
         if self.index is None:
             raise ValueError(
                 "Index is not built you need to run the index command first"

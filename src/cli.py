@@ -1,8 +1,10 @@
+"""Command-line operations for indexing, searching, and evaluating RAG data."""
+
 from pathlib import Path
 from tqdm import tqdm
-from bm25 import Bm25
-from chunker import Chunker
-from constants import (
+from .bm25 import Bm25
+from .chunker import Chunker
+from .constants import (
     BOLD,
     CHUNKS_FILENAME,
     DEFAULT_INDEX_DIR,
@@ -12,12 +14,12 @@ from constants import (
     YELLOW,
     RESET,
 )
-from scanner import Scanner
-from indexer import Indexer
-from utils import error_handler, tokenize, read_file, load_model
-from evaluator import Evaluator
-from retriever import Retriever
-from model import (
+from .scanner import Scanner
+from .indexer import Indexer
+from .utils import error_handler, tokenize, read_file, load_model
+from .evaluator import Evaluator
+from .retriever import Retriever
+from .model import (
     Chunk,
     MinimalSource,
     StudentSearchResults,
@@ -28,13 +30,16 @@ from model import (
     MinimalAnswer,
     StudentSearchResultsAndAnswer,
 )
-from llm import LLM
+from .llm import LLM
 
 
 class Cli:
+    """Command-line operations for indexing, searching, and evaluating RAG data."""
+
     @staticmethod
     @error_handler
     def get_content(resources: list[MinimalSource]) -> str:
+        """Read and concatenate the text ranges referenced by sources."""
         return "\n".join(
             [
                 Path(r.file_path).read_text(encoding="utf-8")[
@@ -50,6 +55,7 @@ class Cli:
         query: str | None = None,
         k: int = 10,
     ) -> list[MinimalSource]:
+        """Retrieve the top matching sources for a search query."""
         index = Indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
         chunks = Chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
         bm25 = Bm25(chunks, index)
@@ -66,6 +72,7 @@ class Cli:
 
     @error_handler
     def search(self, query: str, k: int = 10) -> str:
+        """Search for a query and format the matching source locations."""
         result = [
             (f"{r.file_path} [{r.first_character_index}:"
              f"{r.last_character_index}]")
@@ -76,6 +83,7 @@ class Cli:
     @staticmethod
     @error_handler
     def index(max_chunk_size: int = 2000) -> None:
+        """Scan, chunk, and index the configured document corpus."""
         scanner = Scanner(CORPUS_PREFIX)
         founds: dict[FileKind, list[Path]] = scanner.scan()
         total = sum(len(paths) for paths in founds.values())
@@ -107,6 +115,7 @@ class Cli:
     @staticmethod
     @error_handler
     def search_dataset(dataset_path: str, k: int, save_directory: str) -> None:
+        """Retrieve sources for unanswered dataset questions and save results."""
         print(
             f"{BOLD}{GREEN}Searching dataset:{RESET} "
             f"{Path(dataset_path).name} {BOLD}{GREEN}with{RESET} k={k}"
@@ -131,10 +140,8 @@ class Cli:
             unit="question"
         ):
             items.append(
-
                 MinimalSearchResults(
-                    question_id=q.question_id,
-                    question=q.question,
+                    **q.model_dump(),
                     retrieved_sources=retriever.retrieve(
                         tokenize(q.question), chunks, k, disable=True
                     ),
@@ -151,6 +158,7 @@ class Cli:
     @staticmethod
     @error_handler
     def evaluate(student_search_results_path: str, dataset_path: str) -> None:
+        """Evaluate saved search results against the reference dataset."""
         print(
             f"{BOLD}{GREEN}Evaluating student search results{RESET} "
             f"{Path(student_search_results_path).name}"
@@ -179,6 +187,7 @@ class Cli:
 
     @error_handler
     def answer(self, query: str, k: int) -> str:
+        """Retrieve relevant sources and generate an answer to a query."""
         print(
             f"{BOLD}{GREEN}Answering the question{RESET} "
             f"'{query}' {BOLD}{GREEN}with{RESET} k={k} "
@@ -199,10 +208,11 @@ class Cli:
         student_search_results_path: str,
         save_directory: str
     ) -> None:
+        """Generate answers for a saved search-result dataset and save them."""
         print(
-            f"{BOLD}{GREEN}Answering the questions in{RESET}"
+            f"{BOLD}{GREEN}Answering the questions in{RESET} "
             f"{Path(student_search_results_path).name}"
-            f" is in progress...{RESET}"
+            f" {BOLD}{GREEN}is in progress...{RESET}"
         )
         student_search_results = load_model(
             student_search_results_path, StudentSearchResults
@@ -219,12 +229,10 @@ class Cli:
         ):
             list_answers.append(
                 MinimalAnswer(
-                    question_id=r.question_id,
-                    question=r.question,
+                    **r.model_dump(),
                     answer=llm.generate(
                         r.question, self.get_content(r.retrieved_sources)
                     ),
-                    retrieved_sources=r.retrieved_sources,
                 )
             )
 

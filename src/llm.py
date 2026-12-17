@@ -1,9 +1,14 @@
+"""Text-generation client backed by a Hugging Face causal language model."""
+
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from utils import error_handler
+from .utils import error_handler
 
 
 class LLM:
+    """Load and use a language model to answer questions with context."""
+
     def __init__(self, model_name: str = "Qwen/Qwen3-0.6B") -> None:
+        """Load the tokenizer and causal language model."""
         self.model_name = model_name
         model_name = "Qwen/Qwen3-0.6B"
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
@@ -11,6 +16,7 @@ class LLM:
 
     @error_handler
     def generate(self, prompt: str, ressources: str) -> str:
+        """Generate a context-grounded answer for the supplied prompt."""
         base_prompt = (
             "You are a helpful assistant "
             "that answers questions based on the provided context."

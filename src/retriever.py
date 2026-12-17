@@ -1,10 +1,15 @@
-from model import Chunk, MinimalSource
-from utils import error_handler
-from bm25 import Bm25
+"""Source retrieval based on BM25-ranked text chunks."""
+
+from .model import Chunk, MinimalSource
+from .utils import error_handler
+from .bm25 import Bm25
 
 
 class Retriever:
+    """Convert BM25 chunk rankings into source-character ranges."""
+
     def __init__(self, bm25: Bm25 | None = None) -> None:
+        """Initialize the retriever with an optional BM25 index."""
         self.bm25s: Bm25 | None = bm25
 
     @error_handler
@@ -16,6 +21,7 @@ class Retriever:
         default_desc: str = "Retrieving top-k relevant chunks",
         disable: bool = False,
     ) -> list[MinimalSource]:
+        """Retrieve the top-k source ranges relevant to query tokens."""
         if self.bm25s is None:
             raise ValueError("BM25 model is not initialized")
         buffer = self.bm25s.bm25(

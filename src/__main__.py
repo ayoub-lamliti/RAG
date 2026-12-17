@@ -1,3 +1,5 @@
+"""Command-line entry point for the RAG package."""
+
 from fire import Fire
 from src.cli import Cli
 import sys
