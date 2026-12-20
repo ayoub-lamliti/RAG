@@ -1,18 +1,21 @@
 """Text-generation client backed by a Hugging Face causal language model."""
 
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, AutoConfig
 from .utils import error_handler
 
 
 class LLM:
     """Load and use a language model to answer questions with context."""
 
-    def __init__(self, model_name: str = "Qwen/Qwen3-0.6B") -> None:
+    def __init__(self, model_name: str = "Qwen/Qwen3-0.6B", name_max_context: str = "max_position_embeddings") -> None:
         """Load the tokenizer and causal language model."""
         self.model_name = model_name
-        model_name = "Qwen/Qwen3-0.6B"
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
         self.model = AutoModelForCausalLM.from_pretrained(model_name)
+        self.config = AutoConfig.from_pretrained(model_name)
+        if not hasattr(self.config, name_max_context):
+            raise ValueError(f"Config for model {model_name} does not have attribute {name_max_context}")
+        self.max_context = (getattr(self.config, name_max_context))
 
     @error_handler
     def generate(self, prompt: str, ressources: str) -> str:
