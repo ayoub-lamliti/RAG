@@ -20,5 +20,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "flake8>=7.5.0",
+    "matplotlib>=3.11.2",
     "mypy>=2.5.0",
 ]
