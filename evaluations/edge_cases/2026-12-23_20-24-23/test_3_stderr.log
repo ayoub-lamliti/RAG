@@ -1,2 +1,0 @@
-[31mError[0m: retrieve_top_k(Function/Method), Cli(Function/Class):
-	=> k must be a positive integer

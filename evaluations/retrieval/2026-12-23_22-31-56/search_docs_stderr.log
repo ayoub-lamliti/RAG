@@ -1,4 +1,0 @@
-[31mError[0m: load(Function/Method), Chunker(Function/Class):
-	=> Failed to parse chunk at line 1: 1 validation error for Chunk
-  Value error, end - start must equal len(text) [type=value_error, input_value={'file_path': 'data/raw/v...))\n', 'kind': 'python'}, input_type=dict]
-    For further information visit https://errors.pydantic.dev/2.14/v/value_error

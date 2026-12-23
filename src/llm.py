@@ -38,7 +38,7 @@ class LLM:
             ]
             lenght_tokons = len(self.tokenizer.encode(text))
             if lenght_tokons <= self.max_context:
-                context += text + "\n"
+                context += text + "\n\n"
         return f"Context:\n{context}\n" f"Question:\n{prompt}"
 
     @error_handler
@@ -46,8 +46,8 @@ class LLM:
         """Generate a context-grounded answer for the supplied prompt."""
         base_prompt = (
             "You are a helpful assistant "
-            "that answers questions based on the provided context."
-            "if you don't found the answer in context say"
+            "that answers questions based on the provided context. "
+            "If you don't found the answer in context say "
             "'I cannot find this information in the provided context.'"
         )
         self.max_context -= len(self.tokenizer.encode(base_prompt))
