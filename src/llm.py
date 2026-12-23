@@ -9,7 +9,11 @@ from pathlib import Path
 class LLM:
     """Load and use a language model to answer questions with context."""
 
-    def __init__(self, model_name: str = "Qwen/Qwen3-0.6B", name_max_context: str = "max_position_embeddings") -> None:
+    def __init__(
+        self,
+        model_name: str = "Qwen/Qwen3-0.6B",
+        name_max_context: str = "max_position_embeddings",
+    ) -> None:
         """Load the tokenizer and causal language model."""
         self.model_name = model_name
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
@@ -17,12 +21,14 @@ class LLM:
         self.config = AutoConfig.from_pretrained(model_name)
         if not hasattr(self.config, name_max_context):
             raise ValueError(
-                f"Config for model {model_name} does not have attribute {name_max_context}")
+                f"Config for model {model_name} does"
+                " not have attribute {name_max_context}"
+            )
         self.max_context = (
             getattr(self.config, name_max_context, 30000)) - 10000
 
     @error_handler
-    def get_content(self, resources: list[MinimalSource], prompt) -> str:
+    def get_content(self, resources: list[MinimalSource], prompt: str) -> str:
         """Read and concatenate the text ranges referenced by sources."""
         context: str = ""
         self.max_context -= len(self.tokenizer.encode(prompt))
@@ -50,14 +56,14 @@ class LLM:
             {"role": "system", "content": base_prompt},
             {"role": "user", "content": prompt},
         ]
-        tokens_encode = self.tokenizer.apply_chat_template(
+        text = self.tokenizer.apply_chat_template(
             messages,
-            tokenize=True,
+            tokenize=False,
             add_generation_prompt=True,
             enable_thinking=False,
-            return_tensors="pt"
         )
-        outputs = self.model.generate(**tokens_encode, max_new_tokens=1000)
-        outputs = outputs[0][len(tokens_encode.input_ids[0]):].tolist()
-        result = self.tokenizer.decode(outputs, skip_special_tokens=True)
+        input = self.tokenizer([text], return_tensors="pt")
+        outputs = self.model.generate(**input, max_new_tokens=1000)
+        output = outputs[0][len(input.input_ids[0]):].tolist()
+        result = self.tokenizer.decode(output, skip_special_tokens=True)
         return result if isinstance(result, str) else "".join(result)

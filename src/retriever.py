@@ -1,6 +1,6 @@
 """Source retrieval based on BM25-ranked text chunks."""
 
-from .model import Chunk, MinimalSource
+from .model import ValidatedChunk, MinimalSource
 from .utils import error_handler
 from .bm25 import Bm25
 
@@ -16,7 +16,7 @@ class Retriever:
     def retrieve(
         self,
         query_tokens: list[str],
-        chunks: list[Chunk],
+        chunks: list[ValidatedChunk],
         k: int = 10,
         default_desc: str = "Retrieving top-k relevant chunks",
         disable: bool = False,

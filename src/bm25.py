@@ -2,7 +2,7 @@
 
 from math import log
 from tqdm import tqdm
-from .model import Chunk
+from .model import ValidatedChunk
 from .utils import error_handler, tokenize
 
 
@@ -12,7 +12,7 @@ class Bm25:
     """
     def __init__(
         self,
-        chunks: list[Chunk],
+        chunks: list[ValidatedChunk],
         index: dict[str, dict[int, int]],
     ) -> None:
         """Initialize BM25 statistics and the in-memory chunk index."""

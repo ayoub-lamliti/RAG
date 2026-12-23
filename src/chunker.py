@@ -5,6 +5,7 @@ from typing import Callable
 from .model import (
     Chunk,
     FileKind,
+    ValidatedChunk
 )
 from .utils import error_handler
 
@@ -208,7 +209,7 @@ class Chunker:
 
     @staticmethod
     @error_handler
-    def load(directory: str) -> list[Chunk]:
+    def load(directory: str) -> list[ValidatedChunk]:
         """
         Load chunks from a specified directory, returning
         a list of Chunk objects.
@@ -216,13 +217,13 @@ class Chunker:
         path = Path(directory)
         if not path.is_file():
             raise ValueError(f"Chunks file not found: {path}")
-        chunks: list[Chunk] = []
+        chunks: list[ValidatedChunk] = []
         with open(path, encoding="utf-8", newline="") as file:
             for i, line in enumerate(file, start=1):
                 if not line.strip():
                     continue
                 try:
-                    chunks.append(Chunk.model_validate_json(line))
+                    chunks.append(ValidatedChunk.model_validate_json(line))
                 except Exception as e:
                     raise ValueError(f"Failed to parse chunk at line {i}: {e}")
         if not chunks:

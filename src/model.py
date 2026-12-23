@@ -69,7 +69,7 @@ class FileKind(str, Enum):
     MARKDOWN = "markdown"
 
 
-class Chunk(BaseModel):
+class BaseChunk(BaseModel):
     """Represent an immutable text segment extracted from a source file."""
 
     file_path: str = Field(min_length=1)
@@ -79,11 +79,33 @@ class Chunk(BaseModel):
     kind: FileKind
 
     @model_validator(mode="after")
-    def check_invariants(self) -> Chunk:
-        """Validate chunk boundaries and corpus-path conventions."""
-        if (self.end) - self.start != len(self.text):
-            raise ValueError("end - start must equal len(text)")
+    def validation_file_path(self) -> BaseChunk:
+        """Ensure the chunk comes from a file within the corpus."""
         if not self.file_path.startswith(CORPUS_PREFIX):
             raise ValueError(f"file_path must start with {CORPUS_PREFIX}")
-        self.end = self.end - 1
+        return self
+
+
+class Chunk(BaseChunk):
+    """Represent a text segment using exclusive end-character boundaries."""
+
+    @model_validator(mode="after")
+    def validation(self) -> Chunk:
+        """Validate the text length and convert the end index to inclusive."""
+        if self.end - self.start != len(self.text):
+            raise ValueError("end - start must equal len(text)")
+        self.end -= 1
+        return self
+
+
+class ValidatedChunk(BaseChunk):
+    """
+    Represent a validated text segment with inclusive character boundaries.
+    """
+
+    @model_validator(mode="after")
+    def validation(self) -> ValidatedChunk:
+        """Validate that the inclusive boundaries match the text length."""
+        if (self.end - self.start + 1) != len(self.text):
+            raise ValueError("end - start + 1 must equal len(text)")
         return self
