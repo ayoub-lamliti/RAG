@@ -62,7 +62,7 @@ class LLM:
             add_generation_prompt=True,
             enable_thinking=False,
         )
-        input = self.tokenizer([text], return_tensors="pt")
+        input = self.tokenizer(text, return_tensors="pt")
         outputs = self.model.generate(**input, max_new_tokens=1000)
         output = outputs[0][len(input.input_ids[0]):].tolist()
         result = self.tokenizer.decode(output, skip_special_tokens=True)
