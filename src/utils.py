@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from pydantic import BaseModel, ValidationError
 from .constants import RED, RESET
+from model import MinimalSource
 
 
 def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
@@ -54,3 +55,16 @@ def load_model[T: BaseModel](path: str, model: type[T]) -> T:
 def tokenize(text: str) -> list[str]:
     """Normalize text and return its lowercase alphanumeric tokens."""
     return re.findall(r"[a-z0-9]+", text.lower())
+
+
+@error_handler
+def get_content(resources: list[MinimalSource]) -> str:
+    """Read and concatenate the text ranges referenced by sources."""
+    return "\n".join(
+        [
+            Path(r.file_path).read_text(encoding="utf-8")[
+                r.first_character_index: r.last_character_index
+            ]
+            for r in resources
+        ]
+    )

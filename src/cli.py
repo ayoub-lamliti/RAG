@@ -39,19 +39,6 @@ class Cli:
 
     @staticmethod
     @error_handler
-    def get_content(resources: list[MinimalSource]) -> str:
-        """Read and concatenate the text ranges referenced by sources."""
-        return "\n".join(
-            [
-                Path(r.file_path).read_text(encoding="utf-8")[
-                    r.first_character_index: r.last_character_index
-                ]
-                for r in resources
-            ]
-        )
-
-    @staticmethod
-    @error_handler
     def retrieve_top_k(
         query: str | None = None,
         k: int = 10,
@@ -195,7 +182,7 @@ class Cli:
             f"'{query}' {BOLD}{GREEN}with{RESET} k={k} "
             f"{BOLD}{GREEN}is in progress...{RESET}"
         )
-        result = self.retrieve_top_k(query, k)
+        ressources = self.retrieve_top_k(query, k)
         ressources = self.get_content(result)
         llm = LLM()
         resutl = llm.generate(query, ressources)

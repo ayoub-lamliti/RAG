@@ -1,0 +1,2 @@
+[31mError[0m: retrieve_top_k(Function/Method), Cli(Function/Class):
+	=> query must be a non-empty string
