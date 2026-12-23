@@ -183,7 +183,6 @@ class Cli:
             f"{BOLD}{GREEN}is in progress...{RESET}"
         )
         ressources = self.retrieve_top_k(query, k)
-        ressources = self.get_content(result)
         llm = LLM()
         resutl = llm.generate(query, ressources)
         return (
@@ -220,7 +219,7 @@ class Cli:
                 MinimalAnswer(
                     **r.model_dump(),
                     answer=llm.generate(
-                        r.question, self.get_content(r.retrieved_sources)
+                        r.question, r.retrieved_sources
                     ),
                 )
             )

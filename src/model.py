@@ -2,7 +2,7 @@
 
 import uuid
 from enum import Enum
-from pydantic import BaseModel, Field, model_validator, ConfigDict
+from pydantic import BaseModel, Field, model_validator
 from .constants import CORPUS_PREFIX
 
 
@@ -72,8 +72,6 @@ class FileKind(str, Enum):
 class Chunk(BaseModel):
     """Represent an immutable text segment extracted from a source file."""
 
-    model_config = ConfigDict(frozen=True)
-
     file_path: str = Field(min_length=1)
     start: int = Field(ge=0)
     end: int
@@ -83,8 +81,9 @@ class Chunk(BaseModel):
     @model_validator(mode="after")
     def check_invariants(self) -> Chunk:
         """Validate chunk boundaries and corpus-path conventions."""
-        if self.end - self.start != len(self.text):
+        if (self.end) - self.start != len(self.text):
             raise ValueError("end - start must equal len(text)")
         if not self.file_path.startswith(CORPUS_PREFIX):
             raise ValueError(f"file_path must start with {CORPUS_PREFIX}")
+        self.end = self.end - 1
         return self
