@@ -15,6 +15,7 @@ class Chunker:
     A class for splitting text content into manageable chunks based
     on specified separators and chunk size.
     """
+
     def __init__(self) -> None:
         """Initialize chunk sizing, overlap, and file-kind splitters."""
         self.chunk_size: int = 2000
