@@ -188,7 +188,10 @@ class Cli:
         result_ids = {q.question_id for q in results.search_results}
         missing = len(truth_ids - result_ids)
         if missing > 0:
-            print(f"{BOLD}{YELLOW}Warning{RESET}: {missing} questions are missing...")
+            print(
+                (f"{BOLD}{YELLOW}Warning{RESET}: {missing}"
+                 " questions are missing...")
+            )
         else:
             print("Total number of questions found: ", len(truth_ids))
         print("\nEvaluation Results:\n")
