@@ -1,4 +1,4 @@
-.PHONY: run debug clean lint
+.PHONY: install run debug clean lint test
 
 install:
 	@uv sync

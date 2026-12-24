@@ -20,7 +20,7 @@ class Chunker:
         self.chunk_size: int = 2000
         self.chunks: list[Chunk] = []
         self.overlap: int = self.chunk_size // 5
-        self._splatter: dict[FileKind, Callable[[str, str], list[Chunk]]] = {
+        self._splitter: dict[FileKind, Callable[[str, str], list[Chunk]]] = {
             FileKind.MARKDOWN: self.markdownTextSplitter,
             FileKind.PYTHON: self.pythonCodeTextSplitter,
         }
@@ -35,14 +35,15 @@ class Chunker:
         if chunk_size <= 0:
             raise ValueError("chunk_size must be a positive integer")
         self.chunk_size = chunk_size
-        splatter = self._splatter.get(kind)
+        self.overlap = chunk_size // 5
+        splatter = self._splitter.get(kind)
         self.chunks = []
         if not splatter:
             raise ValueError(f"Unsupported file kind: {kind}")
         return splatter(content, path)
 
     @error_handler
-    def text_splatter(self, content: str, seps: list[str]) -> list[str]:
+    def text_splitter(self, content: str, seps: list[str]) -> list[str]:
         """
         Recursively split the content based on the provided separators until
         the chunks are within the specified size.
@@ -56,10 +57,7 @@ class Chunker:
             return pieces
 
         pieces = content.split(seps[0])
-        if seps[0] in ["\nclass", "\ndef", "\n\ndef"]:
-            pieces = [pieces[0]] + [seps[0] + piece for piece in pieces[1:]]
-        else:
-            pieces = [piece + seps[0] for piece in pieces[:-1]] + [pieces[-1]]
+        pieces = [piece + seps[0] for piece in pieces[:-1]] + [pieces[-1]]
         _pieces: list[str] = []
         for piece in pieces:
             if not piece:
@@ -67,7 +65,7 @@ class Chunker:
             if len(piece) <= self.chunk_size:
                 _pieces.append(piece)
             else:
-                _pieces.extend(self.text_splatter(piece, seps[1:]))
+                _pieces.extend(self.text_splitter(piece, seps[1:]))
         return _pieces
 
     @error_handler
@@ -82,7 +80,7 @@ class Chunker:
         Split the content into chunks based on the specified
         separators and store them in self.chunks.
         """
-        pieces = self.text_splatter(content, seps)
+        pieces = self.text_splitter(content, seps)
         window: list[str] = []
         start_index: int = 0
         curr_len: int = 0
@@ -171,11 +169,11 @@ class Chunker:
         Split the content into chunks based on markdown separators
         and store them in self.chunks.
         """
-        sepirators = ["\nclass", "\ndef", "\n\tdef", "\n\n", "\n", " ", ""]
+        separators = ["\n\n", "\n", " ", ""]
         self.chunking(
             content,
             path,
-            sepirators,
+            separators,
             FileKind.MARKDOWN,
         )
         return self.chunks
@@ -183,8 +181,8 @@ class Chunker:
     @error_handler
     def pythonCodeTextSplitter(self, content: str, path: str) -> list[Chunk]:
         """
-        Split the content into chunks based on Python code separators
-        and store them in self.chunks.
+        Split Python source into fixed-size, overlapping chunks and
+        store them in self.chunks.
         """
         self.fix_size_chunking(
             content,
@@ -204,8 +202,7 @@ class Chunker:
         with open(temp, "w", encoding="utf-8") as file:
             file.write("\n".join([chunk.model_dump_json()
                        for chunk in chunks]))
-        path.unlink(missing_ok=True)
-        temp.rename(path)
+        temp.replace(path)
 
     @staticmethod
     @error_handler

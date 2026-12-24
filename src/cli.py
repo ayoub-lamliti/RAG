@@ -25,6 +25,7 @@ from .model import (
     StudentSearchResults,
     RagDataset,
     UnansweredQuestion,
+    AnsweredQuestion,
     MinimalSearchResults,
     FileKind,
     MinimalAnswer,
@@ -44,14 +45,14 @@ class Cli:
         k: int = 10,
     ) -> list[MinimalSource]:
         """Retrieve the top matching sources for a search query."""
+        if k < 0:
+            raise ValueError("k must be a non-negative integer")
+        if k == 0 or not query or not query.strip():
+            return []
         index = Indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
         chunks = Chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
         bm25 = Bm25(chunks, index)
         retriever: Retriever = Retriever(bm25)
-        if k <= 0:
-            raise ValueError("k must be a positive integer")
-        if not query:
-            raise ValueError("query must be a non-empty string")
         query_tokens = tokenize(query)
         result: list[MinimalSource] = retriever.retrieve(
             query_tokens, chunks, k, default_desc=f"{BOLD}Searching{RESET}"
@@ -70,11 +71,23 @@ class Cli:
 
     @staticmethod
     @error_handler
-    def index(max_chunk_size: int = 2000) -> None:
+    def index(max_chunk_size: int = 2000,
+              corpus_dir: str = CORPUS_PREFIX,
+              index_dir: str = DEFAULT_INDEX_DIR,
+              ) -> None:
         """Scan, chunk, and index the configured document corpus."""
-        scanner = Scanner(CORPUS_PREFIX)
+        if max_chunk_size <= 0:
+            raise ValueError("max_chunk_size must be a positive integer")
+        if max_chunk_size > 2000:
+            print(
+                f"{BOLD}{YELLOW}Warning{RESET}: max_chunk_size exceeds "
+                f"the recommended value of 2000 ({max_chunk_size})."
+            )
+        scanner = Scanner(corpus_dir)
         founds: dict[FileKind, list[Path]] = scanner.scan()
         total = sum(len(paths) for paths in founds.values())
+        if total == 0:
+            raise ValueError("No supported documents found in the corpus")
         chunker = Chunker()
         chunks: list[Chunk] = []
         with tqdm(
@@ -94,11 +107,11 @@ class Cli:
                         )
                     )
                     bar.update(1)
-        chunker.save(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}", chunks)
+        chunker.save(f"{index_dir}/{CHUNKS_FILENAME}", chunks)
         indexer = Indexer(chunks)
         indexer.indexing()
-        indexer.save(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
-        print("Ingestion complete! Indices saved under data/processed/")
+        indexer.save(f"{index_dir}/{INDEX_FILENAME}")
+        print(f"Ingestion complete! Indices saved under {index_dir}")
 
     @staticmethod
     @error_handler
@@ -110,35 +123,45 @@ class Cli:
             f"{Path(dataset_path).name} {BOLD}{GREEN}with{RESET} k={k}"
             f" {BOLD}{GREEN}is in progress...{RESET}"
         )
-        if k <= 0:
-            raise ValueError("k must be a positive integer")
-        index = Indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
-        chunks = Chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
-        bm25 = Bm25(chunks, index)
-        retriever: Retriever = Retriever(bm25)
+        if k < 0:
+            raise ValueError("k must be a non-negative integer")
         questions = load_model(dataset_path, RagDataset)
         unanswered_question = [
             q for q in questions.rag_questions
             if isinstance(q, UnansweredQuestion)
         ]
-        items = []
-        for q in tqdm(
-            unanswered_question,
-            desc=f"{BOLD}Searching{RESET}",
-            colour="green",
-            unit="question"
-        ):
-            items.append(
+        if k == 0:
+            items = [
                 MinimalSearchResults(
-                    **q.model_dump(),
-                    retrieved_sources=retriever.retrieve(
-                        tokenize(q.question), chunks, k, disable=True
-                    ),
+                    question_id=q.question_id,
+                    question=q.question,
+                    retrieved_sources=[],
                 )
-            )
+                for q in unanswered_question
+            ]
+        else:
+            index = Indexer.load(f"{DEFAULT_INDEX_DIR}/{INDEX_FILENAME}")
+            chunks = Chunker.load(f"{DEFAULT_INDEX_DIR}/{CHUNKS_FILENAME}")
+            bm25 = Bm25(chunks, index)
+            retriever: Retriever = Retriever(bm25)
+            items = []
+            for q in tqdm(
+                unanswered_question,
+                desc=f"{BOLD}Searching{RESET}",
+                colour="green",
+                unit="question"
+            ):
+                items.append(
+                    MinimalSearchResults(
+                        question_id=q.question_id,
+                        question=q.question,
+                        retrieved_sources=retriever.retrieve(
+                            tokenize(q.question), chunks, k, disable=True
+                        ),
+                    )
+                )
         result = StudentSearchResults(search_results=items, k=k)
         path_to_save = Path(save_directory, Path(dataset_path).name)
-        path_to_save.unlink(missing_ok=True)
         path_to_save.parent.mkdir(parents=True, exist_ok=True)
         path_to_save.write_text(
             result.model_dump_json(indent=4), encoding="utf-8")
@@ -158,36 +181,39 @@ class Cli:
         evaluator: Evaluator = Evaluator()
         ks = [k for k in (1, 3, 5, 10) if k <= results.k] or [results.k]
         scores = evaluator.recall_at_k(results, truth, ks)
-        answered = len(truth.rag_questions)
-        found = len(results.search_results)
-        print(f"Total number of questions: {answered}")
-        if answered - found:
-            print(
-                f"{BOLD}{YELLOW}Warning{RESET}: {answered - found}"
-                " questions are missing "
-                "from the results (counted as 0)"
-            )
+        truth_ids = {
+            q.question_id for q in truth.rag_questions
+            if isinstance(q, AnsweredQuestion)
+        }
+        result_ids = {q.question_id for q in results.search_results}
+        missing = len(truth_ids - result_ids)
+        if missing > 0:
+            print(f"{BOLD}{YELLOW}Warning{RESET}: {missing} questions are missing...")
         else:
-            print("Total number of questions found: ", found)
+            print("Total number of questions found: ", len(truth_ids))
         print("\nEvaluation Results:\n")
-        print(f"Questions evaluated: {found}")
+        print(f"Questions evaluated: {len(truth_ids)}")
         for k, score in scores.items():
             print(f"{GREEN} => Recall@{k}:{RESET} {score:.3f} ({score:.1%})")
 
     @error_handler
-    def answer(self, query: str, k: int) -> str:
+    def answer(self, query: str, k: int = 10) -> str:
         """Retrieve relevant sources and generate an answer to a query."""
+        if k <= 0:
+            raise ValueError("k must be a positive integer")
+        if not query or not query.strip():
+            raise ValueError("query must be a non-empty string")
         print(
             f"{BOLD}{GREEN}Answering the question{RESET} "
             f"'{query}' {BOLD}{GREEN}with{RESET} k={k} "
             f"{BOLD}{GREEN}is in progress...{RESET}"
         )
-        ressources = self.retrieve_top_k(query, k)
+        resources = self.retrieve_top_k(query, k)
         llm = LLM()
-        resutl = llm.generate(query, ressources)
+        result = llm.generate(query, resources)
         return (
             f"{BOLD}{GREEN}The answer of the question{RESET}"
-            f" '{query}':\n{resutl}"
+            f" '{query}':\n{result}"
         )
 
     @error_handler
@@ -207,28 +233,30 @@ class Cli:
         )
         search_results = student_search_results.search_results
         k = student_search_results.k
-        llm = LLM()
         list_answers: list[MinimalAnswer] = []
-        for r in tqdm(
-                search_results,
-                desc=f"{BOLD}Answering{RESET}",
-                colour="green",
-                unit="question"
-        ):
-            list_answers.append(
-                MinimalAnswer(
-                    **r.model_dump(),
-                    answer=llm.generate(
-                        r.question, r.retrieved_sources
-                    ),
+        if search_results:
+            llm = LLM()
+            for r in tqdm(
+                    search_results,
+                    desc=f"{BOLD}Answering{RESET}",
+                    colour="green",
+                    unit="question"
+            ):
+                list_answers.append(
+                    MinimalAnswer(
+                        question_id=r.question_id,
+                        question=r.question,
+                        retrieved_sources=r.retrieved_sources,
+                        answer=llm.generate(
+                            r.question, r.retrieved_sources
+                        ),
+                    )
                 )
-            )
 
         result = StudentSearchResultsAndAnswer(
             search_results=list_answers, k=k)
         path_to_save = Path(save_directory, Path(
             student_search_results_path).name)
-        path_to_save.unlink(missing_ok=True)
         path_to_save.parent.mkdir(parents=True, exist_ok=True)
         path_to_save.write_text(
             result.model_dump_json(indent=4), encoding="utf-8")

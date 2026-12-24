@@ -11,7 +11,7 @@ import json
 class Indexer:
     """Create, load, and save an inverted term-frequency index."""
 
-    def __init__(self, chunks: list[Chunk] = []) -> None:
+    def __init__(self, chunks: list[Chunk] | None = None) -> None:
         """Initialize the indexer with document chunks and an empty index."""
         if chunks is None:
             raise ValueError("Chunks are not loaded")
@@ -48,25 +48,32 @@ class Indexer:
             )
         index: dict[str, dict[int, int]] = {}
         with open(directory, encoding="utf-8") as file:
-            for line in file:
-                for k, v in json.loads(line).items():
+            for i, line in enumerate(file, start=1):
+                if not line.strip():
+                    continue
+                try:
+                    entry: dict = json.loads(line)
+                except json.JSONDecodeError as e:
+                    raise ValueError(
+                        f"Failed to parse index at line {i}: {e}"
+                    ) from e
+                for k, v in entry.items():
                     index[k] = {int(i): int(n) for i, n in v.items()}
         if not index:
             raise ValueError(f"Index is empty in file: {directory}")
         return index
 
     @error_handler
-    def save(self, directory: str) -> None:
+    def save(self, file_path: str) -> None:
         """Write the in-memory term-frequency index to disk atomically."""
-        if self.index is None:
+        if not self.index:
             raise ValueError(
                 "Index is not built you need to run the index command first"
             )
-        path = Path(directory)
+        path = Path(file_path)
         temp = path.with_name(path.name + ".tmp")
         temp.parent.mkdir(parents=True, exist_ok=True)
         with open(temp, "w", encoding="utf-8") as file:
-            file.write("\n".join([json.dumps({w: l})
-                       for w, l in self.index.items()]))
-        path.unlink(missing_ok=True)
-        temp.rename(path)
+            for w, freqs in self.index.items():
+                file.write(json.dumps({w: freqs}) + "\n")
+        temp.replace(path)

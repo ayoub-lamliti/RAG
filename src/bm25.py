@@ -10,6 +10,7 @@ class Bm25:
     """
     BM25 implementation for ranking text chunks based on query relevance.
     """
+
     def __init__(
         self,
         chunks: list[ValidatedChunk],
@@ -18,24 +19,24 @@ class Bm25:
         """Initialize BM25 statistics and the in-memory chunk index."""
         self.b = 0.75
         self.k1 = 1.5
-        self.chunks: list[tuple[list[str], int]] = [
-            (ls := tokenize(c.text), len(ls)) for c in chunks
+        if not chunks:
+            raise ValueError("Chunks list must not be empty")
+        self.chunks_length: list[int] = [
+            len(tokenize(c.text)) for c in chunks
         ]
         self.index: dict[str, dict[int, int]] = index
-        self.avg = sum(l for _, l in self.chunks) / len(chunks)
+        self.avg = sum(self.chunks_length) / len(chunks)
         self.total = len(chunks)
 
     @error_handler
     def tf(
         self,
-        q: str,
+        frequency: int,
         length_chunk: int,
-        index_chunk: int,
     ) -> float:
         """
         Calculate term frequency for a given query token in a specific chunk.
         """
-        frequency: int = self.index.get(q, {}).get(index_chunk, 0)
         normalization = (1 - self.b) + self.b * (length_chunk / self.avg)
         return ((frequency * (self.k1 + 1)) /
                 (frequency + self.k1 * normalization))
@@ -62,6 +63,8 @@ class Bm25:
         Calculate BM25 scores for all chunks based
         on the provided query tokens.
         """
+        if self.avg == 0:
+            return {}
         buffer: dict[int, float] = {}
         for q in tqdm(
             query_tokens,
@@ -72,8 +75,8 @@ class Bm25:
         ):
             if q not in self.index:
                 continue
-            for i, (_, l) in enumerate(self.chunks):
-                if buffer.get(i) is None:
-                    buffer[i] = 0
-                buffer[i] += self.tf(q, l, i) * self.idf(q)
+            idf_q = self.idf(q)
+            for i, freq in self.index[q].items():
+                buffer[i] = (buffer.get(i, 0.0) +
+                             self.tf(freq, self.chunks_length[i]) * idf_q)
         return buffer

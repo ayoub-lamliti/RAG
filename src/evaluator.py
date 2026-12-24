@@ -22,17 +22,17 @@ class Evaluator:
     def iou(first: MinimalSource, second: MinimalSource) -> float:
         """Calculate character-overlap intersection over
         union for two sources."""
-        intresection: int = min(
+        intersection: int = min(
             first.last_character_index, second.last_character_index
         ) - max(first.first_character_index, second.first_character_index)
-        if intresection <= 0:
+        if intersection <= 0:
             return 0.0
         union: int = (
             max(first.last_character_index, second.last_character_index)
             - min(first.first_character_index,
                   second.first_character_index))
 
-        return intresection / union
+        return intersection / union
 
     @error_handler
     def is_hit(
@@ -53,10 +53,13 @@ class Evaluator:
         self, result: list[MinimalSource], correct: list[MinimalSource], k: int
     ) -> float:
         """Calculate recall over the correct sources included in the top k."""
+        if not correct or k <= 0:
+            return 0.0
         return sum(
-            1 for c in correct if any(self.is_hit(c, r) for r in result[:k])
+            1 for c in correct if any(self.is_hit(r, c) for r in result[:k])
         ) / len(correct)
 
+    @error_handler
     def recall_at_k(
         self,
         result: StudentSearchResults,
@@ -71,10 +74,12 @@ class Evaluator:
             for q in correct.rag_questions
             if isinstance(q, AnsweredQuestion)
         }
+        if not answered:
+            raise ValueError("No answered questions found in dataset")
         _ks = {k: 0.0 for k in ks}
         for k in _ks:
-            for id, sources in answered.items():
-                retrieved = res.get(id, [])
+            for qid, sources in answered.items():
+                retrieved = res.get(qid, [])
                 _ks[k] += self.question_recall(retrieved, sources, k)
 
         return {k: s / len(answered) for k, s in _ks.items()}

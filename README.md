@@ -1,23 +1,21 @@
 *This project has been created as part of the 42 curriculum by alamliti.*
 
-# RAG
+# RAG against the machine
 
 ## Description
 
-This project implements a command-line retrieval-augmented generation (RAG)
-system for a local vLLM documentation and source-code corpus.
+This project is a command-line Retrieval-Augmented Generation (RAG) system built
+to answer questions about the local vLLM documentation and source-code corpus.
 
-Its goal is to accept a natural-language question, retrieve the most relevant
-source chunks, and use those chunks as context for a language model to generate
-a grounded answer. The project includes corpus scanning, character-based
-chunking, a persistent inverted index, BM25 ranking, Recall@k evaluation,
-dataset search, and answer generation with `Qwen/Qwen3-0.6B`.
+It scans and chunks the corpus, stores a persistent inverted index on disk,
+retrieves the most relevant character ranges with BM25, and generates grounded
+answers with `Qwen/Qwen3-0.6B`.
 
 ## Instructions
 
 ### Installation
 
-Python 3.14 or newer is required.
+Python 3.14 or newer and `uv` are required.
 
 ```bash
 uv sync
@@ -27,34 +25,33 @@ make install
 
 ### Compilation
 
-The project is written in Python and does not require a separate compilation
-step. The package is run directly through `python -m src`.
+No compilation step is required. The project runs directly as a Python module
+using `python -m src`.
 
 ### Execution
 
-1. Build the lexical index:
+1. Build the index:
 
 ```bash
 uv run python -m src index --max_chunk_size 2000
 ```
 
-2. Search the corpus:
+2. Search for relevant sources:
 
 ```bash
 uv run python -m src search "your question" --k 10
 ```
 
-3. Generate an answer from retrieved context:
+3. Generate an answer:
 
 ```bash
 uv run python -m src answer "your question" --k 10
 ```
 
-Run `uv run python -m src` to display all available commands. The Makefile
-also provides `make install`, `make run`, `make lint`, `make test`, `make clean`,
-and `make debug` targets.
+Run `uv run python -m src` to see all available commands. The `Makefile` also
+provides `install`, `run`, `debug`, `clean`, `lint`, and `test`.
 
-## 1. System architecture
+## System architecture
 
 The pipeline has five main stages:
 
@@ -65,61 +62,59 @@ vLLM files in data/raw/
 Scanner (.py, .md, .txt)
         |
         v
-Chunker --> Chunk metadata + text
+Chunker --> chunks with file paths and character offsets
         |
         v
-Indexer --> Word-to-chunk inverted index
+Indexer --> inverted index (term -> chunk_id: count)
         |
         v
-Question tokenization --> BM25 ranking --> Top-k source ranges
+Query tokenization --> BM25 ranking --> top-k source ranges
         |
         v
-Retrieved context --> Qwen/Qwen3-0.6B --> Generated answer
+Retrieved context --> Qwen/Qwen3-0.6B --> generated answer
 ```
 
-- **Scanner:** discovers supported files under `data/raw/vllm-0.10.1/`.
-- **Chunker:** converts files into chunks and records the file path and character range.
-- **Indexer:** creates an inverted index where each term maps to chunk IDs and term frequencies.
-- **Retriever:** tokenizes the question and returns the highest-scoring chunks with BM25.
-- **Answer generator:** sends the top chunks and question to `Qwen/Qwen3-0.6B`.
+- **Scanner (`src/scanner.py`):** discovers `.py`, `.md`, and `.txt` files.
+- **Chunker (`src/chunker.py`):** splits files into chunks with exact character
+  boundaries (`first_character_index`, `last_character_index`).
+- **Indexer (`src/indexer.py`):** builds and saves the inverted term-frequency
+  index to `data/processed/index.jsonl` and chunks to `data/processed/chunks.jsonl`.
+- **Retriever (`src/bm25.py`, `src/retriever.py`):** tokenizes the question and
+  returns the top-`k` matching chunks ranked by BM25.
+- **Generator (`src/llm.py`):** loads retrieved text ranges within the model
+  token budget and generates an answer using `Qwen/Qwen3-0.6B`.
+- **CLI & Models (`src/cli.py`, `src/model.py`):** exposes all commands via
+  Python Fire and validates inputs/outputs with Pydantic.
+- **Evaluator (`src/evaluator.py`):** computes local Recall@k against a
+  ground-truth dataset.
 
-The persistent artifacts are stored in `data/processed/chunks.jsonl` and
-`data/processed/index.jsonl`. Dataset search results are written to
-`data/output/`.
+## Chunking strategy
 
-## 2. Chunking strategy
+The default maximum chunk size is `2000` characters (configurable via
+`--max_chunk_size`; values above `2000` trigger a warning because the evaluator
+rejects any retrieved source longer than `2000` characters).
 
-The system uses a maximum chunk size of 2,000 characters by default. Every chunk
-stores its source file, start offset, end offset, text, and file kind.
+The overlap scales dynamically as `chunk_size // 5` (20%, i.e., `400`
+characters at the default size).
 
-| File kind | Strategy | Size and overlap |
+| File type | Strategy | Notes |
 |---|---|---|
-| Python (`.py`) | Fixed-size character windows | 2,000 characters by default, with a 400-character overlap |
-| Markdown/text (`.md`, `.txt`) | Split at structural separators, such as classes, definitions, blank lines, and lines | 2,000 characters by default, with overlap between combined pieces |
+| Python (`.py`) | Fixed-size character windows with overlap | Guarantees full file coverage and exact character offsets |
+| Markdown / text (`.md`, `.txt`) | Recursive separator splitting (`"\n\n"`, `"\n"`, `" "`, `""`) with overlap | Preserves paragraphs and lines before falling back to smaller splits |
 
-Chunk size can be changed during indexing:
+Every chunk stores its relative `file_path`, inclusive `start`/`end` character
+offsets, `text`, and `kind`.
 
-```bash
-uv run python -m src index --max_chunk_size 3000
-```
+## Retrieval method
 
-In custom-size runs, the overlap remains fixed at 400 characters.
+Retrieval uses lexical **BM25** over the inverted index with:
 
-Fixed-size Python chunks guarantee complete character coverage. Markdown and text
-chunks attempt to preserve paragraphs and section structure before falling back
-to smaller separators.
-
-## 3. Retrieval method
-
-Retrieval is lexical and uses BM25 with these defaults:
-
-- Term frequency weight: `k1 = 1.5`
+- Term frequency saturation: `k1 = 1.5`
 - Length normalization: `b = 0.75`
-- Query processing: lowercase and alphanumeric tokenization
-- Ranking: sum the BM25 score for each query term
-- Output: the top `k` chunks, ordered by descending score
+- Tokenization: lowercase alphanumeric regex (`[a-z0-9]+`)
 
-For a term `q`, BM25 uses:
+For each query term `q` present in the index, the retriever iterates only over
+its posting list (`index[q]`) and accumulates:
 
 ```text
 tf(q, d) = frequency(q, d) * (k1 + 1)
@@ -130,113 +125,108 @@ idf(q) = log(1 + (N - df(q) + 0.5) / (df(q) + 0.5))
 score(query, d) = sum(tf(q, d) * idf(q) for q in query)
 ```
 
-Only chunks containing at least one query term receive a score. The retriever
-sorts all scored chunks and returns at most `k` sources. Retrieved locations are
-returned as file paths plus character offsets, not as generated document text.
+Only chunks containing at least one query term receive a score. Chunks are
+sorted by descending score and returned as `MinimalSource` objects containing
+only `file_path`, `first_character_index`, and `last_character_index`.
 
-## 4. Performance analysis
+## Performance analysis
 
-Evaluation uses Recall@k. A retrieved source is considered a hit when it has the
-same file path as a ground-truth source and its character-range intersection over
-union is at least 0.05.
+Retrieval quality is measured with **Recall@k**. A retrieved source counts as a
+hit when it matches the ground-truth `file_path` verbatim and overlaps its
+character range with an IoU of at least `0.05`.
 
-```text
-Recall@k = matching relevant sources retrieved in the top k
-            / total relevant sources
-```
+| Dataset | Questions | Recall@1 | Recall@3 | Recall@5 | Recall@10 | Threshold (`R@5`) |
+|---|---:|---:|---:|---:|---:|---|
+| Documentation | 100 | 61.0% | 75.0% | 82.0% | 87.0% | Pass (`>= 80%`) |
+| Code | 99 | 37.4% | 55.6% | 61.6% | 68.7% | Pass (`>= 50%`) |
 
-The latest retrieval evaluation produced:
+- **Indexing time:** ~2 seconds for the vLLM corpus (~1,970 files, ~13.5k chunks),
+  well under the 5-minute limit.
+- **Retrieval throughput:** completes within the 90-second limit for 200 queries.
+- **Edge cases:** handles empty queries, gibberish queries, `k = 0`, missing
+  files, and malformed JSON without unhandled tracebacks.
 
-| Dataset | Recall@1 | Recall@3 | Recall@5 | Recall@10 | Result |
-|---|---:|---:|---:|---:|---|
-| Documentation | 61.0% | 75.0% | 82.0% | 87.0% | Pass (`>= 80%`) |
-| Code | 29.0% | 48.0% | 51.0% | 60.0% | Pass (`>= 50%`) |
+## Design decisions
 
-The evaluation used 100 questions per public dataset. Indexing completed in about
-2 seconds and processed roughly 13.5 thousand chunks and 1,970 corpus files.
-Warm throughput for 200 questions completed within the 90-second limit.
+- **BM25 over embeddings:** fast on CPU, simple, explainable, and effective for
+  exact code identifiers and technical terms, at the cost of weaker matching on
+  pure paraphrases.
+- **Dynamic 20% overlap:** preserves context across chunk boundaries and adapts
+  properly when `--max_chunk_size` is reduced.
+- **Inverted index in JSONL:** human-readable, portable, and easy to load line
+  by line with atomic writes (`temp.replace(path)`).
+- **Separate `Chunk` and `ValidatedChunk` models:** converts exclusive Python
+  slice ends to inclusive bounds once at creation time, then validates inclusive
+  bounds when loading from disk.
+- **Local `Qwen/Qwen3-0.6B` generation:** runs locally on CPU with a tracked
+  per-question token budget to avoid overflowing the context window.
 
-Edge-case checks also pass for an empty query, a gibberish query, `k = 0`, and a
-nonexistent dataset path.
+## Challenges faced
 
-## 5. Design decisions and trade-offs
+- **Token budget leaking across batch generation:** `LLM.max_context` was
+  mutated on each question in `answer_dataset` and did not subtract the tokens
+  of previously added chunks. Fixed by copying the budget into a local variable
+  per call and decrementing it after each chunk is added.
+- **BM25 scanning all chunks and returning zero-score results:** scoring looped
+  over the entire chunk list instead of the posting list, inserting `0.0` scores
+  for non-matching chunks. Fixed by iterating strictly over `index[q].items()`
+  and computing `idf(q)` once per token.
+- **Fixed overlap breaking small `--max_chunk_size` values:** changing
+  `chunk_size` to `<= 400` caused `step_size <= 0` in fixed-size chunking.
+  Fixed by recomputing `self.overlap = chunk_size // 5` on every `chunk()` call.
+- **Line-ending mismatch in source slicing:** reading files without
+  `newline=""` during generation could shift character offsets on CRLF files.
+  Fixed by reusing `read_file()` in `LLM.get_content()`.
+- **Degenerate CLI inputs:** empty queries, `k = 0`, empty datasets, and
+  nonexistent files needed graceful handling without loading the index or model
+  unnecessarily. Fixed by validating inputs before heavy work and returning
+  empty results for `k = 0` in search commands.
 
-- **BM25 instead of embeddings:** fast, explainable, and suitable for exact
-  identifiers, API names, and technical terms. It is weaker at semantic
-  paraphrases and conceptually related wording.
-- **Character-based chunking:** simple and supports exact source offsets for
-  evaluation. It may split a Python or Markdown unit between chunks.
-- **Fixed-size Python chunks:** reliable coverage for arbitrary source files,
-  but less structurally aware than splitting around functions and classes.
-- **Persistent JSONL artifacts:** easy to inspect and portable, while requiring
-  enough disk space and supporting only a local, inverted-lexical index.
-- **Overlap:** improves context continuity but creates duplicate retrieval
-  candidates and increases index size.
-- **Local Qwen model:** keeps answer generation available after model download,
-  but model loading and generation require substantial memory and are slower
-  than retrieval alone.
-- **Top-k character windows:** grounding answers in exact source ranges is
-  auditable, but the same range is not always enough context for a complete
-  answer.
+## Example usage
 
-## 6. Example usage
-
-### 1. Install dependencies
-
-Python 3.14 or newer is required.
-
-```bash
-uv sync
-# or
-make install
-```
-
-### 2. Build the index
+### 1. Build the index
 
 ```bash
 uv run python -m src index --max_chunk_size 2000
 ```
 
-### 3. Search the corpus
+### 2. Search a single query
 
 ```bash
-uv run python -m src search "What activation formats does the fused batched MoE layer return?" --k 10
+uv run python -m src search "How to configure the OpenAI server?" --k 5
 ```
 
-Example output contains a file path and character range:
+Example output:
 
 ```text
-data/raw/vllm-0.10.1/path/to/file.py [1200:3200]
-...
+data/raw/vllm-0.10.1/docs/serving/openai_compatible_server.md [9867:10100]
+data/raw/vllm-0.10.1/vllm/entrypoints/openai/api_server.py [267:400]
 ```
 
-### 4. Generate an answer
-
-```bash
-uv run python -m src answer "What activation formats does the fused batched MoE layer return?" --k 10
-```
-
-The model is loaded from `Qwen/Qwen3-0.6B`. Internet access may be needed the
-first time it is downloaded.
-
-### 5. Search a dataset
+### 3. Search a dataset
 
 ```bash
 uv run python -m src search_dataset \
-  --dataset_path data/datasets_public/public/UnansweredQuestions/dataset_docs_public.json \
+  --dataset_path data/datasets/UnansweredQuestions/dataset_docs_public.json \
   --k 10 \
   --save_directory data/output/search_results/UnansweredQuestions
 ```
 
-### 6. Evaluate retrieval
+### 4. Evaluate locally
 
 ```bash
 uv run python -m src evaluate \
   --student_search_results_path data/output/search_results/UnansweredQuestions/dataset_docs_public.json \
-  --dataset_path data/datasets_public/public/AnsweredQuestions/dataset_docs_public.json
+  --dataset_path data/datasets/AnsweredQuestions/dataset_docs_public.json
 ```
 
-### 7. Generate answers for a dataset
+### 5. Generate an answer for a single query
+
+```bash
+uv run python -m src answer "How to configure the OpenAI server?" --k 5
+```
+
+### 6. Generate answers for a dataset
 
 ```bash
 uv run python -m src answer_dataset \
@@ -244,40 +234,36 @@ uv run python -m src answer_dataset \
   --save_directory data/output/search_results_and_answer/UnansweredQuestions
 ```
 
-Run `uv run python -m src` to display the command summary. Useful Makefile
-targets include `make install`, `make run`, `make lint`, `make test`, `make clean`,
-and `make debug`.
-
 ## Project structure
 
 ```text
-src/rag/
-  scanner.py   # File discovery
-  chunker.py   # Chunk creation
-  indexer.py   # Inverted-index creation
-  bm25.py      # BM25 scoring
-  retriever.py # Top-k source selection
-  evaluator.py # Recall@k evaluation
-  llm.py       # Answer generation
-  cli.py       # Command implementation
+src/
+  __init__.py
+  __main__.py   # Python Fire CLI entry point
+  bm25.py       # BM25 scoring
+  chunker.py    # Python and Markdown/text chunking
+  cli.py        # CLI commands
+  constants.py  # Shared defaults and paths
+  evaluator.py  # Local Recall@k evaluation
+  indexer.py    # Inverted-index build, save, and load
+  llm.py        # Qwen/Qwen3-0.6B answer generation
+  model.py      # Pydantic data models
+  retriever.py  # Top-k source selection
+  scanner.py    # Corpus file discovery
+  utils.py      # File reading, JSON loading, tokenization, error handling
 ```
 
 ## Resources
 
-- [Python documentation](https://docs.python.org/3/) - Python language and standard library reference.
-- [uv documentation](https://docs.astral.sh/uv/) - Dependency and virtual environment management.
-- [BM25 overview](https://en.wikipedia.org/wiki/Okapi_BM25) - Lexical ranking algorithm used by the retriever.
-- [Hugging Face Transformers](https://huggingface.co/docs/transformers/) - Documentation for loading and running the local Qwen model.
-- [Qwen3-0.6B model](https://huggingface.co/Qwen/Qwen3-0.6B) - Causal language model used for answer generation.
-- [Pydantic documentation](https://docs.pydantic.dev/) - Validation and serialization of datasets and search results.
+- [Okapi BM25 (Wikipedia)](https://en.wikipedia.org/wiki/Okapi_BM25) — lexical ranking algorithm used for retrieval.
+- [Pydantic Documentation](https://docs.pydantic.dev/) — data model validation and JSON serialization.
+- [Python Fire Documentation](https://github.com/google/python-fire) — CLI generation.
+- [Hugging Face Transformers](https://huggingface.co/docs/transformers/) — loading and running local models.
+- [Qwen/Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) — local causal language model used for answer generation.
+- [uv Documentation](https://docs.astral.sh/uv/) — dependency and environment management.
 
-### AI assistance
+### AI usage
 
-AI assistance was used to draft and organize documentation, improve the README,
-and explain the implemented architecture and trade-offs. It was also used to
-inspect the project and verify commands and evaluation results against the
-source code and logs.
-
-AI was not used to retrieve source data or generate ground-truth answers.
-Implementation decisions, BM25 ranking, chunking, indexing, evaluation, and
-answer-generation code were developed in the project repository.
+AI assistance was used for code review, identifying edge-case and logic bugs
+(such as BM25 posting-list iteration, LLM token-budget tracking, and chunk
+overlap scaling), and drafting/organizing this `README.md`.

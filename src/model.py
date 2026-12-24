@@ -70,20 +70,13 @@ class FileKind(str, Enum):
 
 
 class BaseChunk(BaseModel):
-    """Represent an immutable text segment extracted from a source file."""
+    """Represent a text segment extracted from a source file."""
 
     file_path: str = Field(min_length=1)
     start: int = Field(ge=0)
     end: int
     text: str = Field(min_length=1)
     kind: FileKind
-
-    @model_validator(mode="after")
-    def validation_file_path(self) -> BaseChunk:
-        """Ensure the chunk comes from a file within the corpus."""
-        if not self.file_path.startswith(CORPUS_PREFIX):
-            raise ValueError(f"file_path must start with {CORPUS_PREFIX}")
-        return self
 
 
 class Chunk(BaseChunk):

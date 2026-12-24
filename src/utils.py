@@ -24,7 +24,7 @@ def error_handler[**P, R](func: Callable[P, R]) -> Callable[P, R]:
                 e,
                 file=sys.stderr,
             )
-            sys.exit()
+            sys.exit(1)
 
     return wrapper
 
@@ -44,9 +44,10 @@ def load_model[T: BaseModel](path: str, model: type[T]) -> T:
     try:
         return model.model_validate_json(_path.read_text(encoding="utf-8"))
     except ValidationError as e:
+        err = e.errors()[0]
         raise ValueError(
             f"Failed to validate model from file: {path}. "
-            f"Error: {e.errors()[0]['msg']}"
+            f"Error at {err['loc']}: {err['msg']}"
         ) from e
 
 
