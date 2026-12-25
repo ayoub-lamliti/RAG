@@ -15,7 +15,7 @@ class Scanner:
 
     def __init__(self, root: str):
         """Initialize the scanner with the corpus directory path."""
-        self._root = Path(root)
+        self._root = Path(str(root))
 
     def scan(self) -> dict[FileKind, list[Path]]:
         """Return supported files grouped by their detected file kind."""
