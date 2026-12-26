@@ -38,7 +38,7 @@ class Bm25:
         Calculate term frequency for a given query token in a specific chunk.
         """
         normalization = (1 - self.b) + self.b * (length_chunk / self.avg)
-        return ((frequency * (self.k1 + 1)) /
+        return ((frequency) /
                 (frequency + self.k1 * normalization))
 
     @error_handler
