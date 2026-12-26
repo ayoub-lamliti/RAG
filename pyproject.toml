@@ -10,6 +10,7 @@ requires-python = ">=3.14"
 dependencies = [
     "accelerate>=1.16.0",
     "fire>=0.7.1",
+    "inflection>=0.6.1",
     "pydantic>=2.14.1",
     "torch>=2.15.0",
     "tqdm>=4.66.5",

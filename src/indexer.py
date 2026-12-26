@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from tqdm import tqdm
-from .constants import BOLD, RESET
+from .constants import BOLD, RESET, STOP_WORDS
 from .model import Chunk
 from .utils import error_handler, tokenize
 import json
@@ -31,8 +31,11 @@ class Indexer:
                 unit="chunk",
             )
         ):
-            words = tokenize(chunk.text)
+            text = chunk.text + " " + Path(chunk.file_path).name
+            words = tokenize(text)
             for word in words:
+                if word in STOP_WORDS:
+                    continue
                 if self.index.get(word) is None:
                     self.index[word] = {}
                 self.index[word][i] = self.index[word].get(i, 0) + 1

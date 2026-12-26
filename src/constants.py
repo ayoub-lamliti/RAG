@@ -16,3 +16,41 @@ RESET = "\033[0m"
 RED = "\033[31m"
 BOLD = "\033[1m"
 YELLOW = "\033[33m"
+
+
+STOP_WORDS = {
+    "an",
+    "and",
+    "are",
+    "as",
+    "at",
+    "be",
+    "but",
+    "by",
+    "for",
+    "if",
+    "in",
+    "into",
+    "is",
+    "it",
+    "no",
+    "not",
+    "of",
+    "on",
+    "or",
+    "such",
+    "that",
+    "the",
+    "their",
+    "then",
+    "there",
+    "these",
+    "they",
+    "this",
+    "to",
+    "was",
+    "will",
+    "with",
+    "what",
+    "how",
+}

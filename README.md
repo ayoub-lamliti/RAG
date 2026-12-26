@@ -137,8 +137,8 @@ character range with an IoU of at least `0.05`.
 
 | Dataset | Questions | Recall@1 | Recall@3 | Recall@5 | Recall@10 | Threshold (`R@5`) |
 |---|---:|---:|---:|---:|---:|---|
-| Documentation | 100 | 61.0% | 75.0% | 82.0% | 87.0% | Pass (`>= 80%`) |
-| Code | 99 | 37.4% | 55.6% | 61.6% | 68.7% | Pass (`>= 50%`) |
+| Documentation | 100 | 59.0% | 80.0% | 83.0% | 88.0% | Pass (`>= 80%`) |
+| Code | 99 | 55.6% | 79.8% | 84.8% | 86.9% | Pass (`>= 50%`) |
 
 - **Indexing time:** ~2 seconds for the vLLM corpus (~1,970 files, ~13.5k chunks),
   well under the 5-minute limit.

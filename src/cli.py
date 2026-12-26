@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from tqdm import tqdm
+from pydantic import validate_call, StrictInt
 from .bm25 import Bm25
 from .chunker import Chunker
 from .constants import (
@@ -60,7 +61,8 @@ class Cli:
         return result
 
     @error_handler
-    def search(self, query: str, k: int = 10) -> str:
+    @validate_call
+    def search(self, query: str, k: StrictInt = 10) -> str:
         """Search for a query and format the matching source locations."""
         result = [
             (f"{r.file_path} [{r.first_character_index}:"
@@ -71,7 +73,8 @@ class Cli:
 
     @staticmethod
     @error_handler
-    def index(max_chunk_size: int = 2000,
+    @validate_call
+    def index(max_chunk_size: StrictInt = 2000,
               corpus_dir: str = CORPUS_PREFIX,
               index_dir: str = DEFAULT_INDEX_DIR,
               ) -> None:
@@ -115,7 +118,8 @@ class Cli:
 
     @staticmethod
     @error_handler
-    def search_dataset(dataset_path: str, k: int, save_directory: str) -> None:
+    @validate_call
+    def search_dataset(dataset_path: str, k: StrictInt, save_directory: str) -> None:
         """Retrieve sources for unanswered dataset questions
         and save results."""
         print(
@@ -169,6 +173,7 @@ class Cli:
 
     @staticmethod
     @error_handler
+    @validate_call
     def evaluate(student_search_results_path: str, dataset_path: str) -> None:
         """Evaluate saved search results against the reference dataset."""
         print(
@@ -200,7 +205,8 @@ class Cli:
             print(f"{GREEN} => Recall@{k}:{RESET} {score:.3f} ({score:.1%})")
 
     @error_handler
-    def answer(self, query: str, k: int = 10) -> str:
+    @validate_call
+    def answer(self, query: str, k: StrictInt = 10) -> str:
         """Retrieve relevant sources and generate an answer to a query."""
         if k <= 0:
             raise ValueError("k must be a positive integer")
@@ -220,6 +226,7 @@ class Cli:
         )
 
     @error_handler
+    @validate_call
     def answer_dataset(
         self,
         student_search_results_path: str,
